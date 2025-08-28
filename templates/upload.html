@@ -304,33 +304,46 @@ document.addEventListener('DOMContentLoaded', function() {
     
     function updateProgressDisplay(data) {
         const stageMessages = {
-            'uploaded': 'Starting processing...',
-            'converting': 'Converting PDF to images...',
-            'ocr_processing': 'Running OCR analysis...',
-            'ai_analysis': 'AI analyzing document...',
-            'complete': 'Processing complete!'
+            'uploaded': '🚀 Initializing processing...',
+            'converting': '📄 Converting PDF to images...',
+            'ocr_processing': '🔍 Running OCR analysis...',
+            'ai_analysis': '🤖 AI analyzing document...',
+            'complete': '✅ Processing complete!'
         };
         
-        // Update stage
-        progressStage.textContent = stageMessages[data.progress_stage] || data.progress_stage;
-        
-        // Update progress bar
-        progressBar.style.width = data.progress_percentage + '%';
-        progressPercent.textContent = data.progress_percentage + '%';
-        
-        // Update detailed message
-        if (data.progress_message) {
-            progressMessage.textContent = data.progress_message;
-            progressMessage.style.display = 'block';
+        // Update stage - use custom message if available, otherwise default
+        if (data.progress_message && data.progress_message.length > 0) {
+            progressStage.textContent = data.progress_message;
+        } else {
+            progressStage.textContent = stageMessages[data.progress_stage] || data.progress_stage;
         }
         
-        // Update page progress for multi-page documents
+        // Update progress bar with smooth animation
+        progressBar.style.width = Math.round(data.progress_percentage) + '%';
+        progressPercent.textContent = Math.round(data.progress_percentage) + '%';
+        
+        // Update detailed message
+        if (data.progress_message && data.progress_message !== progressStage.textContent) {
+            progressMessage.textContent = data.progress_message;
+            progressMessage.style.display = 'block';
+        } else {
+            progressMessage.style.display = 'none';
+        }
+        
+        // Update page progress for multi-page documents with enhanced display
         if (data.current_page && data.total_pages) {
-            pageProgress.textContent = `Page ${data.current_page} of ${data.total_pages}`;
+            pageProgress.innerHTML = `
+                <span class="badge bg-info me-2">Page ${data.current_page} of ${data.total_pages}</span>
+                <small class="text-muted">${Math.round((data.current_page / data.total_pages) * 100)}% through document</small>
+            `;
+            pageProgress.style.display = 'block';
+        } else if (data.total_pages) {
+            pageProgress.innerHTML = `<span class="badge bg-secondary">${data.total_pages} pages total</span>`;
             pageProgress.style.display = 'block';
         }
         
         // Change progress bar color based on stage
+        progressBar.className = 'progress-bar progress-bar-striped progress-bar-animated';
         if (data.progress_stage === 'converting') {
             progressBar.className = 'progress-bar progress-bar-striped progress-bar-animated bg-warning';
         } else if (data.progress_stage === 'ocr_processing') {

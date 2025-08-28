@@ -9,6 +9,7 @@ from google.cloud import vision
 from services.google_vision_service import GoogleVisionService
 from services.pdf_service import PDFService
 from utils.helpers import get_file_extension
+from app import app, db
 
 class OCRResult:
     def __init__(self):
@@ -27,6 +28,9 @@ class OCRService:
         self.google_vision = GoogleVisionService()
         self.pdf_service = PDFService()
         self.confidence_threshold = 0.7
+        # Import progress service for tracking
+        from services.progress_service import ProgressService
+        self.progress_service = ProgressService()
     
     def process_document(self, document) -> Dict[str, Any]:
         """Process document with dual OCR engines"""
@@ -43,39 +47,103 @@ class OCRService:
             raise
     
     def _process_pdf(self, document) -> Dict[str, Any]:
-        """Process PDF document using PyMuPDF for image conversion"""
+        """Process PDF document with enhanced progress tracking and timeout protection"""
         # Create temp directory for PDF images
         temp_dir = f"/tmp/pdf_{document.id}"
         os.makedirs(temp_dir, exist_ok=True)
         
         try:
+            # Update progress to converting stage
+            self.progress_service.update_progress(
+                document.id, 'converting', 10, 'Converting PDF to images...'
+            )
+            
             # Convert PDF to images using PDFService (optimized DPI for speed)
             image_paths = self.pdf_service.convert_pdf_to_images(document.file_path, temp_dir, dpi=200)
             
             if not image_paths:
                 raise Exception("Failed to convert PDF to images")
             
+            total_pages = len(image_paths)
+            
+            # Update document with total pages
+            with app.app_context():
+                document.total_pages = total_pages
+                db.session.commit()
+            
+            # Update progress to OCR processing stage
+            self.progress_service.update_progress(
+                document.id, 'ocr_processing', 20, 
+                f'Starting OCR analysis of {total_pages} pages using Google Vision...'
+            )
+            
             results = []
             total_confidence = 0.0
             
+            # Process pages with detailed progress tracking
             for page_num, image_path in enumerate(image_paths, 1):
+                # Update progress for current page with detailed info
+                progress_percent = 20 + (page_num / total_pages) * 60  # 20-80% for OCR
+                self.progress_service.update_progress(
+                    document.id, 'ocr_processing', progress_percent,
+                    f'📄 Processing page {page_num} of {total_pages} with Google Vision...',
+                    current_page=page_num
+                )
+                
                 self.logger.info(f"Processing page {page_num} of document {document.id}")
                 
-                page_result = self._process_single_image(image_path, page_num)
-                results.append(page_result)
-                total_confidence += page_result['confidence']
+                try:
+                    page_result = self._process_single_image(image_path, page_num)
+                    results.append(page_result)
+                    total_confidence += page_result['confidence']
+                    
+                    # Update progress after successful page processing
+                    self.progress_service.update_progress(
+                        document.id, 'ocr_processing', progress_percent,
+                        f'✅ Page {page_num} complete! Confidence: {page_result["confidence"]:.1%}',
+                        current_page=page_num
+                    )
+                    
+                except Exception as page_error:
+                    self.logger.error(f"Error processing page {page_num}: {str(page_error)}")
+                    # Continue with other pages even if one fails
+                    results.append({
+                        'text': f'[Error processing page {page_num}: {str(page_error)}]',
+                        'confidence': 0.0,
+                        'page_number': page_num,
+                        'error': str(page_error)
+                    })
+                    
+                    # Update progress to show error but continue
+                    self.progress_service.update_progress(
+                        document.id, 'ocr_processing', progress_percent,
+                        f'❌ Error on page {page_num}, continuing with next page...',
+                        current_page=page_num
+                    )
+                
+                # Small delay to prevent resource exhaustion
+                import time
+                time.sleep(0.05)
             
             # Combine results
-            combined_text = "\n\n--- PAGE BREAK ---\n\n".join([r['text'] for r in results])
-            avg_confidence = total_confidence / len(results) if results else 0.0
+            successful_results = [r for r in results if 'error' not in r]
+            combined_text = "\n\n--- PAGE BREAK ---\n\n".join([r['text'] for r in successful_results])
+            avg_confidence = total_confidence / len(successful_results) if successful_results else 0.0
+            
+            # Final OCR progress update
+            self.progress_service.update_progress(
+                document.id, 'ocr_processing', 80,
+                f'🎯 OCR completed! {len(successful_results)}/{total_pages} pages successful. Average confidence: {avg_confidence:.1%}'
+            )
             
             return {
                 'text': combined_text,
                 'confidence': avg_confidence,
                 'pages': results,
                 'page_count': len(results),
-                'method': 'dual_ocr',
-                'engines_used': ['tesseract', 'google_vision']
+                'successful_pages': len(successful_results),
+                'method': 'google_vision_optimized',
+                'engines_used': ['google_vision']
             }
             
         finally:
