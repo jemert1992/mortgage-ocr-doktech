@@ -220,19 +220,17 @@ document.addEventListener('DOMContentLoaded', function() {
         // Success handler
         xhr.addEventListener('load', function() {
             if (xhr.status === 200) {
-                // Parse response to get document ID
-                try {
-                    const response = JSON.parse(xhr.responseText);
-                    if (response.document_id) {
-                        // Start polling for processing progress
-                        startProgressPolling(response.document_id);
-                    } else {
-                        // Fallback: redirect as normal
-                        window.location.href = xhr.responseURL;
-                    }
-                } catch (e) {
-                    // If response isn't JSON, redirect as normal
-                    window.location.href = xhr.responseURL;
+                // Extract document ID from redirect URL
+                const redirectUrl = xhr.responseURL;
+                const docIdMatch = redirectUrl.match(/\/process\/(\d+)/);
+                
+                if (docIdMatch && docIdMatch[1]) {
+                    const documentId = docIdMatch[1];
+                    // Start polling for processing progress
+                    startProgressPolling(documentId);
+                } else {
+                    // Fallback: redirect to the URL
+                    window.location.href = redirectUrl;
                 }
             } else {
                 showAlert('Upload failed. Please try again.', 'danger');
@@ -274,7 +272,9 @@ document.addEventListener('DOMContentLoaded', function() {
         progressBar.className = 'progress-bar progress-bar-striped progress-bar-animated bg-info';
         
         const pollInterval = setInterval(() => {
-            fetch(`/api/document/${documentId}/progress`)
+            fetch(`/api/document/${documentId}/progress`, {
+                credentials: 'same-origin'  // Include session cookies
+            })
                 .then(response => response.json())
                 .then(data => {
                     updateProgressDisplay(data);

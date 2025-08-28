@@ -85,14 +85,10 @@ def upload_document():
                                       'document', document.id, 
                                       new_values={'filename': filename})
                 
-                # Return JSON response for AJAX uploads
+                # Return JSON response for AJAX uploads and trigger processing
                 if request.content_type and 'multipart/form-data' in request.content_type:
-                    return jsonify({
-                        'success': True,
-                        'document_id': document.id,
-                        'filename': filename,
-                        'message': f'Document uploaded successfully'
-                    })
+                    # Trigger processing immediately for AJAX uploads
+                    return redirect(url_for('process_document', doc_id=document.id))
                 else:
                     flash('Document uploaded successfully', 'success')
                     return redirect(url_for('process_document', doc_id=document.id))
