@@ -89,38 +89,29 @@ class OCRService:
         return self._process_single_image(document.file_path, 1)
     
     def _process_single_image(self, image_path: str, page_number: int = 1) -> Dict[str, Any]:
-        """Process single image with dual OCR engines"""
+        """Process single image with Google Vision (Tesseract temporarily disabled due to timeouts)"""
         
-        # Run both OCR engines
-        tesseract_result = self._run_tesseract(image_path, page_number)
+        # Use only Google Vision for now to avoid Tesseract timeout issues
         google_result = self._run_google_vision(image_path, page_number)
         
-        # Choose best result based on confidence
-        if google_result['confidence'] >= tesseract_result['confidence']:
-            primary_result = google_result
-            secondary_result = tesseract_result
-            chosen_engine = 'google_vision'
-        else:
-            primary_result = tesseract_result
-            secondary_result = google_result
-            chosen_engine = 'tesseract'
-        
-        # If primary result has low confidence, try hybrid approach
-        if primary_result['confidence'] < self.confidence_threshold:
-            hybrid_result = self._create_hybrid_result(tesseract_result, google_result)
-            if hybrid_result['confidence'] > primary_result['confidence']:
-                primary_result = hybrid_result
-                chosen_engine = 'hybrid'
+        # Create a mock tesseract result for compatibility
+        tesseract_result = {
+            'text': '',
+            'confidence': 0.0,
+            'method': 'tesseract_disabled',
+            'words': [],
+            'blocks': []
+        }
         
         return {
-            'text': primary_result['text'],
-            'confidence': primary_result['confidence'],
+            'text': google_result['text'],
+            'confidence': google_result['confidence'],
             'page_number': page_number,
-            'chosen_engine': chosen_engine,
+            'chosen_engine': 'google_vision',
             'tesseract_result': tesseract_result,
             'google_result': google_result,
-            'words': primary_result.get('words', []),
-            'blocks': primary_result.get('blocks', [])
+            'words': google_result.get('words', []),
+            'blocks': google_result.get('blocks', [])
         }
     
     def _run_tesseract(self, image_path: str, page_number: int) -> Dict[str, Any]:
