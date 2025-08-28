@@ -10,21 +10,21 @@ class GoogleVisionService:
     
     def __init__(self):
         self.logger = logging.getLogger(__name__)
-        self.api_key = os.environ.get("GOOGLE_CLOUD_API_KEY", "")
+        self.api_key = os.environ.get("GOOGLE_API_KEY", "")
         
-        if self.api_key:
-            # Initialize client with API key
-            self.client = vision.ImageAnnotatorClient.from_service_account_json(
-                json_credentials_path=None,
-                api_key=self.api_key
-            )
-        else:
-            # Try default credentials
-            try:
+        try:
+            # Try initializing client with service account credentials first
+            credentials_path = os.environ.get("GOOGLE_APPLICATION_CREDENTIALS")
+            if credentials_path:
+                self.client = vision.ImageAnnotatorClient.from_service_account_json(credentials_path)
+                self.logger.info("Google Vision client initialized with service account credentials")
+            else:
+                # Fall back to default credentials
                 self.client = vision.ImageAnnotatorClient()
-            except Exception as e:
-                self.logger.warning(f"Google Vision client initialization failed: {str(e)}")
-                self.client = None
+                self.logger.info("Google Vision client initialized with default credentials")
+        except Exception as e:
+            self.logger.warning(f"Google Vision client initialization failed: {str(e)}")
+            self.client = None
     
     def extract_text(self, image_path: str) -> Dict[str, Any]:
         """Extract text using Google Vision API"""
