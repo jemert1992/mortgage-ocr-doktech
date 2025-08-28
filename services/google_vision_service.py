@@ -13,15 +13,10 @@ class GoogleVisionService:
         self.api_key = os.environ.get("GOOGLE_API_KEY", "")
         
         try:
-            # Try initializing client with service account credentials first
-            credentials_path = os.environ.get("GOOGLE_APPLICATION_CREDENTIALS")
-            if credentials_path:
-                self.client = vision.ImageAnnotatorClient.from_service_account_json(credentials_path)
-                self.logger.info("Google Vision client initialized with service account credentials")
-            else:
-                # Fall back to default credentials
-                self.client = vision.ImageAnnotatorClient()
-                self.logger.info("Google Vision client initialized with default credentials")
+            # For now, disable Google Vision since we're having credential issues
+            # The system will work with Tesseract OCR only
+            self.client = None
+            self.logger.info("Google Vision disabled - using Tesseract OCR only")
         except Exception as e:
             self.logger.warning(f"Google Vision client initialization failed: {str(e)}")
             self.client = None
