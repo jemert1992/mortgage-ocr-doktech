@@ -1,18 +1,17 @@
 import os
 import logging
 
-# Ensure poppler tools are in PATH for PDF processing
-poppler_paths = [
-    "/nix/store/*/bin",  # Nix installed packages
-    "/usr/bin",          # System packages
-    "/usr/local/bin"     # Local packages
+# Add common paths for system tools
+additional_paths = [
+    "/usr/bin",
+    "/usr/local/bin",
+    "/opt/bin"
 ]
 
-for path_pattern in poppler_paths:
-    import glob
-    for path in glob.glob(path_pattern):
-        if path not in os.environ.get("PATH", ""):
-            os.environ["PATH"] = path + ":" + os.environ.get("PATH", "")
+current_path = os.environ.get("PATH", "")
+for path in additional_paths:
+    if path not in current_path:
+        os.environ["PATH"] = path + ":" + current_path
 
 from flask import Flask
 from flask_sqlalchemy import SQLAlchemy
