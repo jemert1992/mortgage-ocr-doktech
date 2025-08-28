@@ -53,31 +53,47 @@ class PDFService:
                 'page_count': 0
             }
     
-    def convert_pdf_to_images(self, pdf_path: str, output_dir: str, dpi: int = 300) -> List[str]:
-        """Convert PDF pages to images for OCR processing"""
+    def convert_pdf_to_images(self, pdf_path: str, output_dir: str, dpi: int = 200) -> List[str]:
+        """Convert PDF pages to images for OCR processing (optimized for speed)"""
         try:
             doc = fitz.open(pdf_path)
             image_paths = []
             
             os.makedirs(output_dir, exist_ok=True)
             
-            for page_num in range(doc.page_count):
-                page = doc.load_page(page_num)
-                
-                # Convert to image
-                mat = fitz.Matrix(dpi/72, dpi/72)  # Scaling factor
-                pix = page.get_pixmap(matrix=mat)
-                
-                # Save as PNG
-                image_path = os.path.join(output_dir, f"page_{page_num + 1:03d}.png")
-                pix.save(image_path)
-                image_paths.append(image_path)
-                
-                pix = None  # Free memory
+            # Get page count for progress tracking
+            total_pages = doc.page_count
+            self.logger.info(f"Converting {total_pages} pages to images at {dpi} DPI")
+            
+            for page_num in range(total_pages):
+                try:
+                    page = doc.load_page(page_num)
+                    
+                    # Use lower DPI for faster processing while maintaining OCR quality
+                    mat = fitz.Matrix(dpi/72, dpi/72)  # Scaling factor
+                    pix = page.get_pixmap(matrix=mat, alpha=False)  # No alpha channel for speed
+                    
+                    # Save as PNG with optimized settings
+                    image_path = os.path.join(output_dir, f"page_{page_num + 1:03d}.png")
+                    pix.save(image_path)
+                    image_paths.append(image_path)
+                    
+                    # Progress logging every 5 pages
+                    if (page_num + 1) % 5 == 0 or page_num + 1 == total_pages:
+                        self.logger.info(f"Converted page {page_num + 1}/{total_pages}")
+                    
+                    # Explicit memory cleanup
+                    pix = None
+                    page = None
+                    
+                except Exception as page_error:
+                    self.logger.warning(f"Failed to convert page {page_num + 1}: {str(page_error)}")
+                    continue
             
             doc.close()
+            doc = None
             
-            self.logger.info(f"Converted {len(image_paths)} pages to images")
+            self.logger.info(f"Successfully converted {len(image_paths)} out of {total_pages} pages")
             return image_paths
             
         except Exception as e:

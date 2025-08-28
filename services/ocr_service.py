@@ -49,8 +49,8 @@ class OCRService:
         os.makedirs(temp_dir, exist_ok=True)
         
         try:
-            # Convert PDF to images using PDFService
-            image_paths = self.pdf_service.convert_pdf_to_images(document.file_path, temp_dir, dpi=300)
+            # Convert PDF to images using PDFService (optimized DPI for speed)
+            image_paths = self.pdf_service.convert_pdf_to_images(document.file_path, temp_dir, dpi=200)
             
             if not image_paths:
                 raise Exception("Failed to convert PDF to images")
