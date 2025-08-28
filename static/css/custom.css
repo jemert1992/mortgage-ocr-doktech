@@ -1,0 +1,436 @@
+/* DOKTECH 2.0 Custom Styles */
+/* Built for Bootstrap 5 Dark Theme */
+
+:root {
+    /* Extend Bootstrap theme with DOKTECH branding */
+    --doktech-primary: #0d6efd;
+    --doktech-secondary: #6c757d;
+    --doktech-success: #198754;
+    --doktech-warning: #ffc107;
+    --doktech-danger: #dc3545;
+    --doktech-info: #0dcaf0;
+    
+    /* Document status colors */
+    --status-uploaded: var(--bs-info);
+    --status-processing: var(--bs-warning);
+    --status-validated: var(--bs-success);
+    --status-error: var(--bs-danger);
+    
+    /* Confidence level colors */
+    --confidence-high: var(--bs-success);
+    --confidence-medium: var(--bs-warning);
+    --confidence-low: var(--bs-danger);
+    
+    /* Animation durations */
+    --transition-fast: 0.15s;
+    --transition-normal: 0.3s;
+    --transition-slow: 0.5s;
+}
+
+/* Global Enhancements */
+body {
+    font-feature-settings: "liga", "kern";
+    text-rendering: optimizeLegibility;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+}
+
+/* Smooth transitions for interactive elements */
+.btn, .card, .form-control, .form-select {
+    transition: all var(--transition-fast) ease-in-out;
+}
+
+/* Enhanced focus states for accessibility */
+.btn:focus,
+.form-control:focus,
+.form-select:focus {
+    box-shadow: 0 0 0 0.25rem rgba(13, 110, 253, 0.25);
+    border-color: var(--bs-primary);
+}
+
+/* Card hover effects */
+.card {
+    transition: transform var(--transition-normal) ease, box-shadow var(--transition-normal) ease;
+}
+
+.card:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 0.5rem 1rem rgba(0, 0, 0, 0.15);
+}
+
+/* Button enhancements */
+.btn {
+    font-weight: 500;
+    border-radius: 0.375rem;
+    padding: 0.5rem 1rem;
+}
+
+.btn-xs {
+    padding: 0.25rem 0.5rem;
+    font-size: 0.75rem;
+    border-radius: 0.25rem;
+}
+
+/* Form enhancements */
+.form-control,
+.form-select {
+    border-radius: 0.375rem;
+    border: 1px solid var(--bs-border-color);
+    transition: border-color var(--transition-fast) ease-in-out,
+                box-shadow var(--transition-fast) ease-in-out;
+}
+
+.form-control:focus,
+.form-select:focus {
+    border-color: var(--bs-primary);
+}
+
+/* Progress bars with animations */
+.progress {
+    border-radius: 0.375rem;
+    overflow: hidden;
+}
+
+.progress-bar {
+    transition: width var(--transition-normal) ease-in-out;
+}
+
+/* Confidence indicators */
+.confidence-indicator {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+}
+
+.confidence-high {
+    color: var(--confidence-high);
+}
+
+.confidence-medium {
+    color: var(--confidence-medium);
+}
+
+.confidence-low {
+    color: var(--confidence-low);
+}
+
+/* Status badges */
+.status-badge {
+    font-weight: 500;
+    letter-spacing: 0.025em;
+}
+
+/* Document DNA visualization */
+.dna-metric {
+    text-align: center;
+    padding: 1rem;
+    border-radius: 0.5rem;
+    background: var(--bs-gray-100);
+    transition: background-color var(--transition-fast) ease;
+}
+
+.dna-metric:hover {
+    background: var(--bs-gray-200);
+}
+
+.dna-score {
+    font-size: 1.5rem;
+    font-weight: 700;
+    margin-bottom: 0.25rem;
+}
+
+.dna-label {
+    font-size: 0.875rem;
+    color: var(--bs-secondary);
+    font-weight: 500;
+}
+
+/* Validation task styling */
+.validation-task {
+    border-left: 4px solid var(--bs-primary);
+    padding-left: 1rem;
+    margin-bottom: 1rem;
+}
+
+.validation-task.high-priority {
+    border-left-color: var(--bs-danger);
+}
+
+.validation-task.medium-priority {
+    border-left-color: var(--bs-warning);
+}
+
+.validation-task.low-priority {
+    border-left-color: var(--bs-secondary);
+}
+
+/* Audit log styling */
+.audit-row {
+    cursor: pointer;
+    transition: background-color var(--transition-fast) ease;
+}
+
+.audit-row:hover {
+    background-color: var(--bs-gray-100);
+}
+
+/* File upload styling */
+.upload-zone {
+    border: 2px dashed var(--bs-border-color);
+    border-radius: 0.75rem;
+    padding: 3rem 2rem;
+    text-align: center;
+    transition: all var(--transition-normal) ease;
+    cursor: pointer;
+}
+
+.upload-zone:hover,
+.upload-zone.dragover {
+    border-color: var(--bs-primary);
+    background-color: rgba(13, 110, 253, 0.05);
+}
+
+.upload-zone.dragover {
+    transform: scale(1.02);
+}
+
+/* Loading states */
+.loading-overlay {
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    background: rgba(0, 0, 0, 0.5);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    z-index: 1050;
+    border-radius: inherit;
+}
+
+.loading-content {
+    text-align: center;
+    color: white;
+}
+
+/* Animations */
+@keyframes fadeInUp {
+    from {
+        opacity: 0;
+        transform: translateY(20px);
+    }
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
+}
+
+@keyframes pulse {
+    0% {
+        transform: scale(1);
+    }
+    50% {
+        transform: scale(1.05);
+    }
+    100% {
+        transform: scale(1);
+    }
+}
+
+.fade-in-up {
+    animation: fadeInUp var(--transition-slow) ease-out;
+}
+
+.pulse {
+    animation: pulse 2s infinite;
+}
+
+/* Requirement extraction styling */
+.requirement-item {
+    border-left: 3px solid var(--bs-info);
+    padding: 1rem;
+    margin-bottom: 1rem;
+    background: var(--bs-gray-50);
+    border-radius: 0 0.375rem 0.375rem 0;
+    transition: all var(--transition-fast) ease;
+}
+
+.requirement-item:hover {
+    box-shadow: 0 0.125rem 0.25rem rgba(0, 0, 0, 0.075);
+}
+
+.requirement-item.validated {
+    border-left-color: var(--bs-success);
+}
+
+.requirement-item.rejected {
+    border-left-color: var(--bs-danger);
+}
+
+/* Table enhancements */
+.table > :not(caption) > * > * {
+    border-bottom-width: 1px;
+    border-color: var(--bs-border-color-translucent);
+}
+
+.table-hover > tbody > tr:hover > * {
+    background-color: var(--bs-gray-100);
+}
+
+/* Modal enhancements */
+.modal-content {
+    border: none;
+    border-radius: 0.75rem;
+    box-shadow: 0 1rem 3rem rgba(0, 0, 0, 0.175);
+}
+
+.modal-header {
+    border-bottom: 1px solid var(--bs-border-color);
+    border-radius: 0.75rem 0.75rem 0 0;
+}
+
+.modal-footer {
+    border-top: 1px solid var(--bs-border-color);
+    border-radius: 0 0 0.75rem 0.75rem;
+}
+
+/* Navigation enhancements */
+.navbar-brand {
+    font-weight: 700;
+    letter-spacing: -0.025em;
+}
+
+.nav-link {
+    font-weight: 500;
+    transition: color var(--transition-fast) ease;
+}
+
+/* Footer styling */
+footer {
+    border-top: 1px solid var(--bs-border-color);
+    margin-top: auto;
+}
+
+/* Utility classes */
+.text-break-word {
+    word-break: break-word;
+    overflow-wrap: break-word;
+}
+
+.cursor-pointer {
+    cursor: pointer;
+}
+
+.user-select-none {
+    user-select: none;
+}
+
+.border-dashed {
+    border-style: dashed !important;
+}
+
+.shadow-hover:hover {
+    box-shadow: 0 0.5rem 1rem rgba(0, 0, 0, 0.15) !important;
+    transition: box-shadow var(--transition-normal) ease;
+}
+
+/* Responsive adjustments */
+@media (max-width: 768px) {
+    .card {
+        margin-bottom: 1rem;
+    }
+    
+    .btn-group-vertical .btn {
+        font-size: 0.875rem;
+        padding: 0.375rem 0.75rem;
+    }
+    
+    .table-responsive {
+        font-size: 0.875rem;
+    }
+    
+    .upload-zone {
+        padding: 2rem 1rem;
+    }
+}
+
+/* Print styles */
+@media print {
+    .btn,
+    .nav,
+    .navbar,
+    .modal,
+    .footer {
+        display: none !important;
+    }
+    
+    .card {
+        border: 1px solid #dee2e6 !important;
+        box-shadow: none !important;
+    }
+    
+    .page-break {
+        page-break-before: always;
+    }
+    
+    .no-print {
+        display: none !important;
+    }
+}
+
+/* Dark theme adjustments */
+[data-bs-theme="dark"] {
+    .dna-metric {
+        background: var(--bs-gray-800);
+    }
+    
+    .dna-metric:hover {
+        background: var(--bs-gray-700);
+    }
+    
+    .audit-row:hover {
+        background-color: var(--bs-gray-800);
+    }
+    
+    .requirement-item {
+        background: var(--bs-gray-800);
+    }
+    
+    .upload-zone:hover,
+    .upload-zone.dragover {
+        background-color: rgba(13, 110, 253, 0.1);
+    }
+}
+
+/* Custom scrollbars for webkit browsers */
+::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+}
+
+::-webkit-scrollbar-track {
+    background: var(--bs-gray-200);
+    border-radius: 4px;
+}
+
+::-webkit-scrollbar-thumb {
+    background: var(--bs-gray-400);
+    border-radius: 4px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+    background: var(--bs-gray-500);
+}
+
+[data-bs-theme="dark"] ::-webkit-scrollbar-track {
+    background: var(--bs-gray-800);
+}
+
+[data-bs-theme="dark"] ::-webkit-scrollbar-thumb {
+    background: var(--bs-gray-600);
+}
+
+[data-bs-theme="dark"] ::-webkit-scrollbar-thumb:hover {
+    background: var(--bs-gray-500);
+}

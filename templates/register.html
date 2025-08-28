@@ -1,0 +1,279 @@
+{% extends "base.html" %}
+
+{% block title %}Register - DOKTECH 2.0{% endblock %}
+
+{% block content %}
+<div class="container-fluid d-flex align-items-center justify-content-center" style="min-height: 80vh;">
+    <div class="row w-100 justify-content-center">
+        <div class="col-md-6 col-lg-5">
+            <div class="card">
+                <div class="card-body p-4">
+                    <!-- Logo/Header -->
+                    <div class="text-center mb-4">
+                        <div class="mb-3">
+                            <i data-feather="user-plus" style="width: 3rem; height: 3rem;" class="text-primary"></i>
+                        </div>
+                        <h3 class="fw-bold">Create Account</h3>
+                        <p class="text-muted">Join DOKTECH 2.0 Enterprise Platform</p>
+                    </div>
+                    
+                    <!-- Registration Form -->
+                    <form method="POST" id="registerForm">
+                        <div class="mb-3">
+                            <label for="username" class="form-label">Username</label>
+                            <div class="input-group">
+                                <span class="input-group-text">
+                                    <i data-feather="user"></i>
+                                </span>
+                                <input type="text" class="form-control" id="username" name="username" 
+                                       placeholder="Choose a username" required autofocus>
+                            </div>
+                            <div class="form-text">3-20 characters, letters and numbers only</div>
+                        </div>
+                        
+                        <div class="mb-3">
+                            <label for="email" class="form-label">Email Address</label>
+                            <div class="input-group">
+                                <span class="input-group-text">
+                                    <i data-feather="mail"></i>
+                                </span>
+                                <input type="email" class="form-control" id="email" name="email" 
+                                       placeholder="Enter your email address" required>
+                            </div>
+                        </div>
+                        
+                        <div class="mb-3">
+                            <label for="password" class="form-label">Password</label>
+                            <div class="input-group">
+                                <span class="input-group-text">
+                                    <i data-feather="lock"></i>
+                                </span>
+                                <input type="password" class="form-control" id="password" name="password" 
+                                       placeholder="Create a strong password" required>
+                                <button class="btn btn-outline-secondary" type="button" id="togglePassword">
+                                    <i data-feather="eye" id="passwordIcon"></i>
+                                </button>
+                            </div>
+                            <div class="form-text">
+                                <small id="passwordHelp">
+                                    Minimum 8 characters with letters, numbers, and special characters
+                                </small>
+                            </div>
+                            <!-- Password Strength Indicator -->
+                            <div class="progress mt-2" style="height: 4px;">
+                                <div class="progress-bar" id="passwordStrength" style="width: 0%"></div>
+                            </div>
+                        </div>
+                        
+                        <div class="mb-3">
+                            <label for="confirm_password" class="form-label">Confirm Password</label>
+                            <div class="input-group">
+                                <span class="input-group-text">
+                                    <i data-feather="check-circle"></i>
+                                </span>
+                                <input type="password" class="form-control" id="confirm_password" name="confirm_password" 
+                                       placeholder="Confirm your password" required>
+                                <span class="input-group-text" id="passwordMatch">
+                                    <i data-feather="x" class="text-muted"></i>
+                                </span>
+                            </div>
+                        </div>
+                        
+                        <div class="mb-3 form-check">
+                            <input type="checkbox" class="form-check-input" id="terms" name="terms" required>
+                            <label class="form-check-label" for="terms">
+                                I agree to the <a href="#" class="text-decoration-none">Terms of Service</a> 
+                                and <a href="#" class="text-decoration-none">Privacy Policy</a>
+                            </label>
+                        </div>
+                        
+                        <div class="d-grid">
+                            <button type="submit" class="btn btn-primary btn-lg" id="submitBtn">
+                                <i data-feather="user-plus" class="me-2"></i>Create Account
+                            </button>
+                        </div>
+                    </form>
+                    
+                    <!-- Additional Links -->
+                    <div class="text-center mt-4">
+                        <p class="text-muted">
+                            Already have an account? 
+                            <a href="{{ url_for('login') }}" class="text-decoration-none">Sign in here</a>
+                        </p>
+                    </div>
+                </div>
+            </div>
+            
+            <!-- Security Notice -->
+            <div class="text-center mt-3">
+                <small class="text-muted">
+                    <i data-feather="shield" class="me-1"></i>
+                    Your information is encrypted and secure
+                </small>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+document.addEventListener('DOMContentLoaded', function() {
+    const passwordInput = document.getElementById('password');
+    const confirmPasswordInput = document.getElementById('confirm_password');
+    const togglePassword = document.getElementById('togglePassword');
+    const passwordIcon = document.getElementById('passwordIcon');
+    const passwordStrength = document.getElementById('passwordStrength');
+    const passwordMatch = document.getElementById('passwordMatch');
+    const submitBtn = document.getElementById('submitBtn');
+    const form = document.getElementById('registerForm');
+    
+    // Password visibility toggle
+    togglePassword.addEventListener('click', function() {
+        const type = passwordInput.getAttribute('type') === 'password' ? 'text' : 'password';
+        passwordInput.setAttribute('type', type);
+        confirmPasswordInput.setAttribute('type', type);
+        
+        // Update icon
+        feather.replace(passwordIcon, type === 'password' ? 'eye' : 'eye-off');
+    });
+    
+    // Password strength indicator
+    passwordInput.addEventListener('input', function() {
+        const password = this.value;
+        const strength = calculatePasswordStrength(password);
+        
+        passwordStrength.style.width = strength.percentage + '%';
+        passwordStrength.className = `progress-bar bg-${strength.color}`;
+        
+        checkPasswordMatch();
+    });
+    
+    // Password confirmation check
+    confirmPasswordInput.addEventListener('input', checkPasswordMatch);
+    
+    function calculatePasswordStrength(password) {
+        let score = 0;
+        let color = 'danger';
+        
+        if (password.length >= 8) score += 25;
+        if (password.length >= 12) score += 25;
+        if (/[a-z]/.test(password)) score += 12.5;
+        if (/[A-Z]/.test(password)) score += 12.5;
+        if (/[0-9]/.test(password)) score += 12.5;
+        if (/[^A-Za-z0-9]/.test(password)) score += 12.5;
+        
+        if (score >= 75) color = 'success';
+        else if (score >= 50) color = 'warning';
+        else if (score >= 25) color = 'info';
+        
+        return { percentage: score, color: color };
+    }
+    
+    function checkPasswordMatch() {
+        const password = passwordInput.value;
+        const confirmPassword = confirmPasswordInput.value;
+        const matchIcon = passwordMatch.querySelector('i');
+        
+        if (confirmPassword === '') {
+            feather.replace(matchIcon, 'x');
+            matchIcon.className = 'text-muted';
+        } else if (password === confirmPassword) {
+            feather.replace(matchIcon, 'check');
+            matchIcon.className = 'text-success';
+        } else {
+            feather.replace(matchIcon, 'x');
+            matchIcon.className = 'text-danger';
+        }
+    }
+    
+    // Form validation
+    form.addEventListener('submit', function(e) {
+        const username = document.getElementById('username').value.trim();
+        const email = document.getElementById('email').value.trim();
+        const password = passwordInput.value;
+        const confirmPassword = confirmPasswordInput.value;
+        const terms = document.getElementById('terms').checked;
+        
+        // Clear previous alerts
+        document.querySelectorAll('.alert').forEach(alert => alert.remove());
+        
+        // Validation checks
+        if (username.length < 3 || username.length > 20) {
+            e.preventDefault();
+            showAlert('Username must be between 3 and 20 characters', 'warning');
+            return;
+        }
+        
+        if (!/^[a-zA-Z0-9]+$/.test(username)) {
+            e.preventDefault();
+            showAlert('Username can only contain letters and numbers', 'warning');
+            return;
+        }
+        
+        if (!isValidEmail(email)) {
+            e.preventDefault();
+            showAlert('Please enter a valid email address', 'warning');
+            return;
+        }
+        
+        if (password.length < 8) {
+            e.preventDefault();
+            showAlert('Password must be at least 8 characters long', 'warning');
+            return;
+        }
+        
+        if (password !== confirmPassword) {
+            e.preventDefault();
+            showAlert('Passwords do not match', 'warning');
+            return;
+        }
+        
+        if (!terms) {
+            e.preventDefault();
+            showAlert('Please accept the Terms of Service and Privacy Policy', 'warning');
+            return;
+        }
+        
+        // Show loading state
+        submitBtn.innerHTML = '<span class="spinner-border spinner-border-sm me-2"></span>Creating Account...';
+        submitBtn.disabled = true;
+    });
+    
+    function isValidEmail(email) {
+        const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+        return emailRegex.test(email);
+    }
+    
+    function showAlert(message, type) {
+        const alertDiv = document.createElement('div');
+        alertDiv.className = `alert alert-${type} alert-dismissible fade show`;
+        alertDiv.innerHTML = `
+            <i data-feather="alert-circle" class="me-2"></i>
+            ${message}
+            <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+        `;
+        
+        const cardBody = document.querySelector('.card-body');
+        cardBody.insertBefore(alertDiv, form);
+        
+        feather.replace();
+        
+        // Reset submit button
+        submitBtn.innerHTML = '<i data-feather="user-plus" class="me-2"></i>Create Account';
+        submitBtn.disabled = false;
+        feather.replace();
+        
+        // Auto-dismiss after 5 seconds
+        setTimeout(() => {
+            if (alertDiv.parentNode) {
+                alertDiv.remove();
+            }
+        }, 5000);
+    }
+    
+    // Initialize feather icons
+    feather.replace();
+});
+</script>
+{% endblock %}

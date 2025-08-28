@@ -1,0 +1,454 @@
+{% extends "base.html" %}
+
+{% block title %}Audit Dashboard - DOKTECH 2.0{% endblock %}
+
+{% block content %}
+<div class="row">
+    <div class="col-12">
+        <div class="d-flex justify-content-between align-items-center mb-4">
+            <h1 class="h3">
+                <i data-feather="shield" class="me-2"></i>Audit Dashboard
+            </h1>
+            <div class="d-flex gap-2">
+                <button class="btn btn-outline-primary" data-bs-toggle="modal" data-bs-target="#reportModal">
+                    <i data-feather="download" class="me-1"></i>Generate Report
+                </button>
+                <button class="btn btn-outline-secondary" data-bs-toggle="modal" data-bs-target="#searchModal">
+                    <i data-feather="search" class="me-1"></i>Advanced Search
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Audit Statistics -->
+<div class="row mb-4">
+    <div class="col-md-3">
+        <div class="card bg-primary text-white">
+            <div class="card-body">
+                <div class="d-flex align-items-center">
+                    <i data-feather="activity" class="me-3" style="width: 2rem; height: 2rem;"></i>
+                    <div>
+                        <div class="h4 mb-0">{{ audit_logs | length }}</div>
+                        <div class="small">Total Events</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+    
+    <div class="col-md-3">
+        <div class="card bg-info text-white">
+            <div class="card-body">
+                <div class="d-flex align-items-center">
+                    <i data-feather="users" class="me-3" style="width: 2rem; height: 2rem;"></i>
+                    <div>
+                        <div class="h4 mb-0">{{ audit_logs | map(attribute='user_id') | unique | list | length }}</div>
+                        <div class="small">Active Users</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+    
+    <div class="col-md-3">
+        <div class="card bg-warning text-dark">
+            <div class="card-body">
+                <div class="d-flex align-items-center">
+                    <i data-feather="alert-triangle" class="me-3" style="width: 2rem; height: 2rem;"></i>
+                    <div>
+                        <div class="h4 mb-0">{{ audit_logs | selectattr('action', 'match', '^security_') | list | length }}</div>
+                        <div class="small">Security Events</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+    
+    <div class="col-md-3">
+        <div class="card bg-success text-white">
+            <div class="card-body">
+                <div class="d-flex align-items-center">
+                    <i data-feather="file-text" class="me-3" style="width: 2rem; height: 2rem;"></i>
+                    <div>
+                        <div class="h4 mb-0">{{ audit_logs | selectattr('entity_type', 'equalto', 'document') | list | length }}</div>
+                        <div class="small">Document Events</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Activity Timeline -->
+<div class="row">
+    <div class="col-12">
+        <div class="card">
+            <div class="card-header d-flex justify-content-between align-items-center">
+                <h5 class="mb-0">
+                    <i data-feather="clock" class="me-2"></i>Recent Activity
+                </h5>
+                <div class="d-flex gap-2">
+                    <select class="form-select form-select-sm" id="actionFilter" style="width: auto;">
+                        <option value="">All Actions</option>
+                        <option value="document_">Document Events</option>
+                        <option value="user_">User Events</option>
+                        <option value="validation_">Validation Events</option>
+                        <option value="security_">Security Events</option>
+                        <option value="export_">Export Events</option>
+                    </select>
+                    <button class="btn btn-outline-secondary btn-sm" onclick="refreshAuditLog()">
+                        <i data-feather="refresh-cw" class="me-1"></i>Refresh
+                    </button>
+                </div>
+            </div>
+            <div class="card-body">
+                <div class="table-responsive">
+                    <table class="table table-hover" id="auditTable">
+                        <thead>
+                            <tr>
+                                <th>Timestamp</th>
+                                <th>User</th>
+                                <th>Action</th>
+                                <th>Entity</th>
+                                <th>IP Address</th>
+                                <th>Details</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for log in audit_logs %}
+                            <tr class="audit-row" data-action="{{ log.action }}">
+                                <td>
+                                    <small class="text-muted">{{ log.created_at.strftime('%m/%d/%Y %H:%M:%S') }}</small>
+                                </td>
+                                <td>
+                                    {% if log.user %}
+                                    <div class="d-flex align-items-center">
+                                        <i data-feather="user" class="me-1 text-muted"></i>
+                                        <span>{{ log.user.username }}</span>
+                                    </div>
+                                    {% else %}
+                                    <span class="text-muted">System</span>
+                                    {% endif %}
+                                </td>
+                                <td>
+                                    <span class="badge bg-{{ 'danger' if log.action.startswith('security_') else 'warning' if log.action.startswith('validation_') else 'info' if log.action.startswith('document_') else 'secondary' }}">
+                                        {{ log.action.replace('_', ' ').title() }}
+                                    </span>
+                                </td>
+                                <td>
+                                    <div class="d-flex align-items-center">
+                                        <i data-feather="{{ 'file' if log.entity_type == 'document' else 'user' if log.entity_type == 'user' else 'clipboard' if log.entity_type == 'validation_task' else 'shield' if log.entity_type == 'security' else 'box' }}" 
+                                           class="me-1 text-muted"></i>
+                                        <span>{{ log.entity_type | title }}</span>
+                                        {% if log.entity_id %}
+                                        <small class="text-muted ms-1">#{{ log.entity_id }}</small>
+                                        {% endif %}
+                                    </div>
+                                </td>
+                                <td>
+                                    <small class="text-muted font-monospace">{{ log.ip_address or '-' }}</small>
+                                </td>
+                                <td>
+                                    <button class="btn btn-outline-secondary btn-sm" 
+                                            data-bs-toggle="modal" data-bs-target="#detailModal"
+                                            onclick="showAuditDetails({{ log.id }})">
+                                        <i data-feather="eye" class="me-1"></i>View
+                                    </button>
+                                </td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+                
+                {% if not audit_logs %}
+                <div class="text-center py-4">
+                    <i data-feather="inbox" class="text-muted" style="width: 3rem; height: 3rem;"></i>
+                    <p class="text-muted mt-2">No audit events found</p>
+                </div>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Audit Detail Modal -->
+<div class="modal fade" id="detailModal" tabindex="-1">
+    <div class="modal-dialog modal-lg">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title">
+                    <i data-feather="eye" class="me-2"></i>Audit Event Details
+                </h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <div id="auditDetails">
+                    <div class="text-center py-4">
+                        <div class="spinner-border" role="status"></div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Report Generation Modal -->
+<div class="modal fade" id="reportModal" tabindex="-1">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title">
+                    <i data-feather="download" class="me-2"></i>Generate Audit Report
+                </h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <form id="reportForm">
+                    <div class="mb-3">
+                        <label class="form-label">Date Range</label>
+                        <div class="row">
+                            <div class="col-6">
+                                <input type="date" class="form-control" name="start_date" required>
+                                <small class="form-text">Start Date</small>
+                            </div>
+                            <div class="col-6">
+                                <input type="date" class="form-control" name="end_date" required>
+                                <small class="form-text">End Date</small>
+                            </div>
+                        </div>
+                    </div>
+                    
+                    <div class="mb-3">
+                        <label class="form-label">Report Type</label>
+                        <select class="form-select" name="report_type" required>
+                            <option value="compliance">Compliance Report</option>
+                            <option value="security">Security Events</option>
+                            <option value="user_activity">User Activity</option>
+                            <option value="document_activity">Document Activity</option>
+                            <option value="full">Complete Audit Log</option>
+                        </select>
+                    </div>
+                    
+                    <div class="mb-3">
+                        <label class="form-label">Format</label>
+                        <select class="form-select" name="format" required>
+                            <option value="pdf">PDF Report</option>
+                            <option value="csv">CSV Export</option>
+                            <option value="json">JSON Export</option>
+                        </select>
+                    </div>
+                </form>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+                <button type="button" class="btn btn-primary" onclick="generateReport()">
+                    <i data-feather="download" class="me-2"></i>Generate Report
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Search Modal -->
+<div class="modal fade" id="searchModal" tabindex="-1">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title">
+                    <i data-feather="search" class="me-2"></i>Advanced Search
+                </h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <form id="searchForm">
+                    <div class="mb-3">
+                        <label class="form-label">Search Term</label>
+                        <input type="text" class="form-control" name="query" 
+                               placeholder="Search actions, users, entities...">
+                    </div>
+                    
+                    <div class="mb-3">
+                        <label class="form-label">Entity Type</label>
+                        <select class="form-select" name="entity_type">
+                            <option value="">All Types</option>
+                            <option value="document">Documents</option>
+                            <option value="user">Users</option>
+                            <option value="validation_task">Validation Tasks</option>
+                            <option value="security">Security</option>
+                            <option value="export">Exports</option>
+                        </select>
+                    </div>
+                    
+                    <div class="mb-3">
+                        <label class="form-label">User</label>
+                        <select class="form-select" name="user_id">
+                            <option value="">All Users</option>
+                            {% for user_id in audit_logs | map(attribute='user_id') | unique | list %}
+                            {% if user_id %}
+                            <option value="{{ user_id }}">User #{{ user_id }}</option>
+                            {% endif %}
+                            {% endfor %}
+                        </select>
+                    </div>
+                    
+                    <div class="mb-3">
+                        <label class="form-label">Date Range</label>
+                        <div class="row">
+                            <div class="col-6">
+                                <input type="date" class="form-control" name="start_date">
+                            </div>
+                            <div class="col-6">
+                                <input type="date" class="form-control" name="end_date">
+                            </div>
+                        </div>
+                    </div>
+                </form>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+                <button type="button" class="btn btn-primary" onclick="performSearch()">
+                    <i data-feather="search" class="me-2"></i>Search
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+// Filter audit log by action type
+document.getElementById('actionFilter').addEventListener('change', function() {
+    const filter = this.value;
+    const rows = document.querySelectorAll('.audit-row');
+    
+    rows.forEach(row => {
+        const action = row.getAttribute('data-action');
+        if (!filter || action.startsWith(filter)) {
+            row.style.display = '';
+        } else {
+            row.style.display = 'none';
+        }
+    });
+});
+
+function showAuditDetails(logId) {
+    const detailsDiv = document.getElementById('auditDetails');
+    detailsDiv.innerHTML = '<div class="text-center py-4"><div class="spinner-border" role="status"></div></div>';
+    
+    fetch(`/api/audit/${logId}`)
+        .then(response => response.json())
+        .then(data => {
+            if (data.success) {
+                detailsDiv.innerHTML = `
+                    <table class="table table-borderless">
+                        <tr>
+                            <td class="text-muted" style="width: 30%;">Timestamp:</td>
+                            <td>${data.log.created_at}</td>
+                        </tr>
+                        <tr>
+                            <td class="text-muted">User:</td>
+                            <td>${data.log.user || 'System'}</td>
+                        </tr>
+                        <tr>
+                            <td class="text-muted">Action:</td>
+                            <td><span class="badge bg-secondary">${data.log.action}</span></td>
+                        </tr>
+                        <tr>
+                            <td class="text-muted">Entity:</td>
+                            <td>${data.log.entity_type} ${data.log.entity_id ? '#' + data.log.entity_id : ''}</td>
+                        </tr>
+                        <tr>
+                            <td class="text-muted">IP Address:</td>
+                            <td class="font-monospace">${data.log.ip_address || '-'}</td>
+                        </tr>
+                        <tr>
+                            <td class="text-muted">User Agent:</td>
+                            <td><small>${data.log.user_agent || '-'}</small></td>
+                        </tr>
+                        <tr>
+                            <td class="text-muted">Session ID:</td>
+                            <td class="font-monospace"><small>${data.log.session_id || '-'}</small></td>
+                        </tr>
+                    </table>
+                    
+                    ${data.log.old_values ? `
+                    <h6 class="fw-medium mt-3">Previous Values</h6>
+                    <pre class="bg-light p-2 rounded"><code>${JSON.stringify(JSON.parse(data.log.old_values), null, 2)}</code></pre>
+                    ` : ''}
+                    
+                    ${data.log.new_values ? `
+                    <h6 class="fw-medium mt-3">New Values</h6>
+                    <pre class="bg-light p-2 rounded"><code>${JSON.stringify(JSON.parse(data.log.new_values), null, 2)}</code></pre>
+                    ` : ''}
+                `;
+            } else {
+                detailsDiv.innerHTML = '<div class="alert alert-danger">Failed to load audit details</div>';
+            }
+        })
+        .catch(error => {
+            console.error('Error loading audit details:', error);
+            detailsDiv.innerHTML = '<div class="alert alert-danger">Error loading audit details</div>';
+        });
+}
+
+function generateReport() {
+    const form = document.getElementById('reportForm');
+    const formData = new FormData(form);
+    
+    // Convert to JSON
+    const data = {};
+    formData.forEach((value, key) => data[key] = value);
+    
+    fetch('/audit/report', {
+        method: 'POST',
+        headers: {
+            'Content-Type': 'application/json',
+        },
+        body: JSON.stringify(data)
+    })
+    .then(response => response.json())
+    .then(data => {
+        if (data.success) {
+            // Close modal
+            const modal = bootstrap.Modal.getInstance(document.getElementById('reportModal'));
+            modal.hide();
+            
+            // Trigger download
+            window.location.href = data.download_url;
+        } else {
+            alert('Report generation failed: ' + (data.error || 'Unknown error'));
+        }
+    })
+    .catch(error => {
+        console.error('Report generation error:', error);
+        alert('Report generation failed. Please try again.');
+    });
+}
+
+function performSearch() {
+    const form = document.getElementById('searchForm');
+    const formData = new FormData(form);
+    
+    // Build query string
+    const params = new URLSearchParams();
+    formData.forEach((value, key) => {
+        if (value) params.append(key, value);
+    });
+    
+    // Reload page with search parameters
+    window.location.href = '/audit?' + params.toString();
+}
+
+function refreshAuditLog() {
+    location.reload();
+}
+
+// Auto-refresh every 30 seconds
+setInterval(refreshAuditLog, 30000);
+
+feather.replace();
+</script>
+{% endblock %}

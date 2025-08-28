@@ -1,0 +1,345 @@
+{% extends "base.html" %}
+
+{% block title %}Profile - DOKTECH 2.0{% endblock %}
+
+{% block content %}
+<div class="row">
+    <div class="col-12">
+        <div class="d-flex justify-content-between align-items-center mb-4">
+            <h1 class="h3">
+                <i data-feather="user" class="me-2"></i>User Profile
+            </h1>
+            <a href="{{ url_for('index') }}" class="btn btn-outline-secondary">
+                <i data-feather="arrow-left" class="me-1"></i>Back to Dashboard
+            </a>
+        </div>
+    </div>
+</div>
+
+<div class="row">
+    <!-- Profile Information -->
+    <div class="col-lg-4">
+        <div class="card">
+            <div class="card-body text-center">
+                <div class="mb-3">
+                    <div class="bg-primary rounded-circle d-inline-flex align-items-center justify-content-center" 
+                         style="width: 4rem; height: 4rem;">
+                        <i data-feather="user" class="text-white" style="width: 2rem; height: 2rem;"></i>
+                    </div>
+                </div>
+                <h5 class="fw-bold">{{ user.username }}</h5>
+                <p class="text-muted">{{ user.email }}</p>
+                <span class="badge bg-{{ 'danger' if user.role.value == 'admin' else 'success' if user.role.value == 'manager' else 'info' if user.role.value == 'analyst' else 'secondary' }}">
+                    {{ user.role.value.title() }}
+                </span>
+            </div>
+        </div>
+        
+        <!-- Account Statistics -->
+        <div class="card mt-3">
+            <div class="card-header">
+                <h5 class="mb-0">
+                    <i data-feather="bar-chart" class="me-2"></i>Account Statistics
+                </h5>
+            </div>
+            <div class="card-body">
+                <div class="row text-center">
+                    <div class="col-6">
+                        <div class="h4 text-primary">{{ user.documents | length }}</div>
+                        <small class="text-muted">Documents</small>
+                    </div>
+                    <div class="col-6">
+                        <div class="h4 text-success">
+                            {% set validated_count = user.documents | selectattr('status.value', 'equalto', 'validated') | list | length %}
+                            {{ validated_count }}
+                        </div>
+                        <small class="text-muted">Validated</small>
+                    </div>
+                </div>
+                <hr>
+                <div class="d-flex justify-content-between">
+                    <small class="text-muted">Member since:</small>
+                    <small>{{ user.created_at.strftime('%B %Y') }}</small>
+                </div>
+                <div class="d-flex justify-content-between">
+                    <small class="text-muted">Last login:</small>
+                    <small>{{ user.last_login.strftime('%m/%d/%Y %H:%M') if user.last_login else 'Never' }}</small>
+                </div>
+            </div>
+        </div>
+    </div>
+    
+    <!-- Profile Management -->
+    <div class="col-lg-8">
+        <!-- Change Password -->
+        <div class="card">
+            <div class="card-header">
+                <h5 class="mb-0">
+                    <i data-feather="lock" class="me-2"></i>Change Password
+                </h5>
+            </div>
+            <div class="card-body">
+                <form method="POST" action="{{ url_for('change_password') }}" id="passwordForm">
+                    <div class="row">
+                        <div class="col-md-12 mb-3">
+                            <label for="current_password" class="form-label">Current Password</label>
+                            <input type="password" class="form-control" id="current_password" 
+                                   name="current_password" required>
+                        </div>
+                    </div>
+                    
+                    <div class="row">
+                        <div class="col-md-6 mb-3">
+                            <label for="new_password" class="form-label">New Password</label>
+                            <input type="password" class="form-control" id="new_password" 
+                                   name="new_password" required>
+                            <div class="form-text">Minimum 8 characters</div>
+                            <!-- Password Strength Indicator -->
+                            <div class="progress mt-2" style="height: 4px;">
+                                <div class="progress-bar" id="passwordStrength" style="width: 0%"></div>
+                            </div>
+                        </div>
+                        <div class="col-md-6 mb-3">
+                            <label for="confirm_password" class="form-label">Confirm New Password</label>
+                            <div class="input-group">
+                                <input type="password" class="form-control" id="confirm_password" 
+                                       name="confirm_password" required>
+                                <span class="input-group-text" id="passwordMatch">
+                                    <i data-feather="x" class="text-muted"></i>
+                                </span>
+                            </div>
+                        </div>
+                    </div>
+                    
+                    <button type="submit" class="btn btn-primary">
+                        <i data-feather="save" class="me-2"></i>Update Password
+                    </button>
+                </form>
+            </div>
+        </div>
+        
+        <!-- Account Information -->
+        <div class="card mt-3">
+            <div class="card-header">
+                <h5 class="mb-0">
+                    <i data-feather="info" class="me-2"></i>Account Information
+                </h5>
+            </div>
+            <div class="card-body">
+                <div class="table-responsive">
+                    <table class="table table-borderless">
+                        <tr>
+                            <td class="text-muted" style="width: 30%;">User ID:</td>
+                            <td class="font-monospace">#{{ user.id }}</td>
+                        </tr>
+                        <tr>
+                            <td class="text-muted">Username:</td>
+                            <td>{{ user.username }}</td>
+                        </tr>
+                        <tr>
+                            <td class="text-muted">Email:</td>
+                            <td>{{ user.email }}</td>
+                        </tr>
+                        <tr>
+                            <td class="text-muted">Role:</td>
+                            <td>
+                                <span class="badge bg-{{ 'danger' if user.role.value == 'admin' else 'success' if user.role.value == 'manager' else 'info' if user.role.value == 'analyst' else 'secondary' }}">
+                                    {{ user.role.value.title() }}
+                                </span>
+                            </td>
+                        </tr>
+                        <tr>
+                            <td class="text-muted">Account Status:</td>
+                            <td>
+                                <span class="badge bg-{{ 'success' if user.is_active else 'danger' }}">
+                                    {{ 'Active' if user.is_active else 'Inactive' }}
+                                </span>
+                            </td>
+                        </tr>
+                        <tr>
+                            <td class="text-muted">Member Since:</td>
+                            <td>{{ user.created_at.strftime('%B %d, %Y at %H:%M') }}</td>
+                        </tr>
+                        <tr>
+                            <td class="text-muted">Last Login:</td>
+                            <td>{{ user.last_login.strftime('%B %d, %Y at %H:%M') if user.last_login else 'Never logged in' }}</td>
+                        </tr>
+                    </table>
+                </div>
+            </div>
+        </div>
+        
+        <!-- Role Permissions -->
+        <div class="card mt-3">
+            <div class="card-header">
+                <h5 class="mb-0">
+                    <i data-feather="shield" class="me-2"></i>Role Permissions
+                </h5>
+            </div>
+            <div class="card-body">
+                <div class="row">
+                    <div class="col-md-6">
+                        <h6 class="fw-medium">Document Management</h6>
+                        <ul class="list-unstyled">
+                            <li class="mb-1">
+                                <i data-feather="check" class="text-success me-2"></i>
+                                Upload documents
+                            </li>
+                            <li class="mb-1">
+                                <i data-feather="check" class="text-success me-2"></i>
+                                View own documents
+                            </li>
+                            <li class="mb-1">
+                                <i data-feather="{{ 'check' if user.has_permission(user.role.__class__.MANAGER) else 'x' }}" 
+                                   class="text-{{ 'success' if user.has_permission(user.role.__class__.MANAGER) else 'muted' }} me-2"></i>
+                                View all documents
+                            </li>
+                        </ul>
+                    </div>
+                    <div class="col-md-6">
+                        <h6 class="fw-medium">System Access</h6>
+                        <ul class="list-unstyled">
+                            <li class="mb-1">
+                                <i data-feather="{{ 'check' if user.has_permission(user.role.__class__.ANALYST) else 'x' }}" 
+                                   class="text-{{ 'success' if user.has_permission(user.role.__class__.ANALYST) else 'muted' }} me-2"></i>
+                                Validation tasks
+                            </li>
+                            <li class="mb-1">
+                                <i data-feather="{{ 'check' if user.has_permission(user.role.__class__.MANAGER) else 'x' }}" 
+                                   class="text-{{ 'success' if user.has_permission(user.role.__class__.MANAGER) else 'muted' }} me-2"></i>
+                                Audit dashboard
+                            </li>
+                            <li class="mb-1">
+                                <i data-feather="{{ 'check' if user.has_permission(user.role.__class__.ADMIN) else 'x' }}" 
+                                   class="text-{{ 'success' if user.has_permission(user.role.__class__.ADMIN) else 'muted' }} me-2"></i>
+                                System administration
+                            </li>
+                        </ul>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+document.addEventListener('DOMContentLoaded', function() {
+    const newPasswordInput = document.getElementById('new_password');
+    const confirmPasswordInput = document.getElementById('confirm_password');
+    const passwordStrength = document.getElementById('passwordStrength');
+    const passwordMatch = document.getElementById('passwordMatch');
+    const passwordForm = document.getElementById('passwordForm');
+    
+    // Password strength indicator
+    newPasswordInput.addEventListener('input', function() {
+        const password = this.value;
+        const strength = calculatePasswordStrength(password);
+        
+        passwordStrength.style.width = strength.percentage + '%';
+        passwordStrength.className = `progress-bar bg-${strength.color}`;
+        
+        checkPasswordMatch();
+    });
+    
+    // Password confirmation check
+    confirmPasswordInput.addEventListener('input', checkPasswordMatch);
+    
+    function calculatePasswordStrength(password) {
+        let score = 0;
+        let color = 'danger';
+        
+        if (password.length >= 8) score += 25;
+        if (password.length >= 12) score += 25;
+        if (/[a-z]/.test(password)) score += 12.5;
+        if (/[A-Z]/.test(password)) score += 12.5;
+        if (/[0-9]/.test(password)) score += 12.5;
+        if (/[^A-Za-z0-9]/.test(password)) score += 12.5;
+        
+        if (score >= 75) color = 'success';
+        else if (score >= 50) color = 'warning';
+        else if (score >= 25) color = 'info';
+        
+        return { percentage: score, color: color };
+    }
+    
+    function checkPasswordMatch() {
+        const password = newPasswordInput.value;
+        const confirmPassword = confirmPasswordInput.value;
+        const matchIcon = passwordMatch.querySelector('i');
+        
+        if (confirmPassword === '') {
+            feather.replace(matchIcon, 'x');
+            matchIcon.className = 'text-muted';
+        } else if (password === confirmPassword) {
+            feather.replace(matchIcon, 'check');
+            matchIcon.className = 'text-success';
+        } else {
+            feather.replace(matchIcon, 'x');
+            matchIcon.className = 'text-danger';
+        }
+    }
+    
+    // Form validation
+    passwordForm.addEventListener('submit', function(e) {
+        const currentPassword = document.getElementById('current_password').value;
+        const newPassword = newPasswordInput.value;
+        const confirmPassword = confirmPasswordInput.value;
+        
+        if (!currentPassword) {
+            e.preventDefault();
+            showAlert('Please enter your current password', 'warning');
+            return;
+        }
+        
+        if (newPassword.length < 8) {
+            e.preventDefault();
+            showAlert('New password must be at least 8 characters long', 'warning');
+            return;
+        }
+        
+        if (newPassword !== confirmPassword) {
+            e.preventDefault();
+            showAlert('New passwords do not match', 'warning');
+            return;
+        }
+        
+        if (currentPassword === newPassword) {
+            e.preventDefault();
+            showAlert('New password must be different from current password', 'warning');
+            return;
+        }
+    });
+    
+    function showAlert(message, type) {
+        // Remove existing alerts
+        const existingAlerts = document.querySelectorAll('.alert');
+        existingAlerts.forEach(alert => alert.remove());
+        
+        const alertDiv = document.createElement('div');
+        alertDiv.className = `alert alert-${type} alert-dismissible fade show`;
+        alertDiv.innerHTML = `
+            <i data-feather="alert-circle" class="me-2"></i>
+            ${message}
+            <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+        `;
+        
+        const cardBody = passwordForm.parentNode;
+        cardBody.insertBefore(alertDiv, passwordForm);
+        
+        feather.replace();
+        
+        // Auto-dismiss after 5 seconds
+        setTimeout(() => {
+            if (alertDiv.parentNode) {
+                alertDiv.remove();
+            }
+        }, 5000);
+    }
+    
+    // Initialize feather icons
+    feather.replace();
+});
+</script>
+{% endblock %}

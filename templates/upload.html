@@ -1,0 +1,280 @@
+{% extends "base.html" %}
+
+{% block title %}Upload Document - DOKTECH 2.0{% endblock %}
+
+{% block content %}
+<div class="row">
+    <div class="col-12">
+        <div class="d-flex justify-content-between align-items-center mb-4">
+            <h1 class="h3">
+                <i data-feather="upload" class="me-2"></i>Upload Document
+            </h1>
+            <a href="{{ url_for('index') }}" class="btn btn-outline-secondary">
+                <i data-feather="arrow-left" class="me-1"></i>Back to Dashboard
+            </a>
+        </div>
+    </div>
+</div>
+
+<div class="row justify-content-center">
+    <div class="col-lg-8">
+        <div class="card">
+            <div class="card-body">
+                <!-- Upload Form -->
+                <form method="POST" enctype="multipart/form-data" id="uploadForm">
+                    <div class="mb-4">
+                        <label for="file" class="form-label fw-medium">Select Document</label>
+                        <input type="file" class="form-control form-control-lg" id="file" name="file" 
+                               accept=".pdf,.png,.jpg,.jpeg,.gif,.tiff,.bmp" required>
+                        <div class="form-text">
+                            <i data-feather="info" class="me-1"></i>
+                            Supported formats: PDF, PNG, JPG, JPEG, GIF, TIFF, BMP. Maximum size: 100MB.
+                        </div>
+                    </div>
+                    
+                    <!-- File Preview Area -->
+                    <div id="filePreview" class="mb-4" style="display: none;">
+                        <div class="border rounded p-3 bg-light">
+                            <h6 class="fw-medium mb-2">File Preview</h6>
+                            <div id="previewContent" class="d-flex align-items-center">
+                                <i data-feather="file" class="me-2"></i>
+                                <div>
+                                    <div id="fileName" class="fw-medium"></div>
+                                    <small id="fileSize" class="text-muted"></small>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                    
+                    <!-- Upload Progress -->
+                    <div id="uploadProgress" class="mb-4" style="display: none;">
+                        <div class="d-flex justify-content-between align-items-center mb-2">
+                            <span class="small fw-medium">Uploading...</span>
+                            <span id="progressPercent" class="small">0%</span>
+                        </div>
+                        <div class="progress">
+                            <div id="progressBar" class="progress-bar progress-bar-striped progress-bar-animated" 
+                                 style="width: 0%"></div>
+                        </div>
+                    </div>
+                    
+                    <!-- Submit Button -->
+                    <div class="d-grid">
+                        <button type="submit" class="btn btn-primary btn-lg" id="uploadBtn">
+                            <i data-feather="upload" class="me-2"></i>Upload Document
+                        </button>
+                    </div>
+                </form>
+            </div>
+        </div>
+        
+        <!-- Processing Information -->
+        <div class="card mt-4">
+            <div class="card-header">
+                <h5 class="mb-0">
+                    <i data-feather="cpu" class="me-2"></i>What Happens Next?
+                </h5>
+            </div>
+            <div class="card-body">
+                <div class="row">
+                    <div class="col-md-6">
+                        <div class="d-flex mb-3">
+                            <div class="flex-shrink-0">
+                                <div class="bg-primary rounded-circle d-flex align-items-center justify-content-center" 
+                                     style="width: 2.5rem; height: 2.5rem;">
+                                    <i data-feather="eye" class="text-white"></i>
+                                </div>
+                            </div>
+                            <div class="ms-3">
+                                <h6 class="fw-medium">OCR Processing</h6>
+                                <p class="text-muted small mb-0">
+                                    Advanced dual-engine OCR extracts text with high accuracy using both Tesseract and Google Vision.
+                                </p>
+                            </div>
+                        </div>
+                        
+                        <div class="d-flex mb-3">
+                            <div class="flex-shrink-0">
+                                <div class="bg-success rounded-circle d-flex align-items-center justify-content-center" 
+                                     style="width: 2.5rem; height: 2.5rem;">
+                                    <i data-feather="brain" class="text-white"></i>
+                                </div>
+                            </div>
+                            <div class="ms-3">
+                                <h6 class="fw-medium">AI Analysis</h6>
+                                <p class="text-muted small mb-0">
+                                    GenAI models analyze content, extract requirements, and understand document context and compliance.
+                                </p>
+                            </div>
+                        </div>
+                    </div>
+                    
+                    <div class="col-md-6">
+                        <div class="d-flex mb-3">
+                            <div class="flex-shrink-0">
+                                <div class="bg-info rounded-circle d-flex align-items-center justify-content-center" 
+                                     style="width: 2.5rem; height: 2.5rem;">
+                                    <i data-feather="fingerprint" class="text-white"></i>
+                                </div>
+                            </div>
+                            <div class="ms-3">
+                                <h6 class="fw-medium">Document DNA</h6>
+                                <p class="text-muted small mb-0">
+                                    Unique fingerprinting captures document characteristics, quality metrics, and key metadata.
+                                </p>
+                            </div>
+                        </div>
+                        
+                        <div class="d-flex mb-3">
+                            <div class="flex-shrink-0">
+                                <div class="bg-warning rounded-circle d-flex align-items-center justify-content-center" 
+                                     style="width: 2.5rem; height: 2.5rem;">
+                                    <i data-feather="users" class="text-white"></i>
+                                </div>
+                            </div>
+                            <div class="ms-3">
+                                <h6 class="fw-medium">Human Validation</h6>
+                                <p class="text-muted small mb-0">
+                                    Low-confidence results are queued for human review to ensure maximum accuracy.
+                                </p>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                
+                <div class="alert alert-info mt-3 mb-0">
+                    <i data-feather="clock" class="me-2"></i>
+                    Processing typically takes 30 seconds to 2 minutes depending on document size and complexity.
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+document.addEventListener('DOMContentLoaded', function() {
+    const fileInput = document.getElementById('file');
+    const filePreview = document.getElementById('filePreview');
+    const fileName = document.getElementById('fileName');
+    const fileSize = document.getElementById('fileSize');
+    const uploadForm = document.getElementById('uploadForm');
+    const uploadProgress = document.getElementById('uploadProgress');
+    const progressBar = document.getElementById('progressBar');
+    const progressPercent = document.getElementById('progressPercent');
+    const uploadBtn = document.getElementById('uploadBtn');
+    
+    // File selection handler
+    fileInput.addEventListener('change', function() {
+        const file = this.files[0];
+        if (file) {
+            fileName.textContent = file.name;
+            fileSize.textContent = formatFileSize(file.size);
+            filePreview.style.display = 'block';
+            
+            // Validate file size
+            if (file.size > 100 * 1024 * 1024) { // 100MB
+                showAlert('File size exceeds 100MB limit', 'danger');
+                this.value = '';
+                filePreview.style.display = 'none';
+                return;
+            }
+            
+            // Update file icon based on type
+            const previewIcon = filePreview.querySelector('[data-feather="file"]');
+            if (file.type.startsWith('image/')) {
+                feather.replace(previewIcon, 'image');
+            } else if (file.type === 'application/pdf') {
+                feather.replace(previewIcon, 'file-text');
+            }
+            
+            // Re-initialize feather icons
+            feather.replace();
+        }
+    });
+    
+    // Form submission with progress
+    uploadForm.addEventListener('submit', function(e) {
+        e.preventDefault();
+        
+        const formData = new FormData(this);
+        const xhr = new XMLHttpRequest();
+        
+        // Show progress
+        uploadProgress.style.display = 'block';
+        uploadBtn.disabled = true;
+        uploadBtn.innerHTML = '<span class="spinner-border spinner-border-sm me-2"></span>Uploading...';
+        
+        // Progress handler
+        xhr.upload.addEventListener('progress', function(e) {
+            if (e.lengthComputable) {
+                const percent = Math.round((e.loaded / e.total) * 100);
+                progressBar.style.width = percent + '%';
+                progressPercent.textContent = percent + '%';
+            }
+        });
+        
+        // Success handler
+        xhr.addEventListener('load', function() {
+            if (xhr.status === 200) {
+                // Redirect will happen automatically via Flask
+                window.location.href = xhr.responseURL;
+            } else {
+                showAlert('Upload failed. Please try again.', 'danger');
+                resetUploadForm();
+            }
+        });
+        
+        // Error handler
+        xhr.addEventListener('error', function() {
+            showAlert('Upload failed. Please check your connection and try again.', 'danger');
+            resetUploadForm();
+        });
+        
+        // Send request
+        xhr.open('POST', uploadForm.action);
+        xhr.send(formData);
+    });
+    
+    function formatFileSize(bytes) {
+        if (bytes === 0) return '0 Bytes';
+        const k = 1024;
+        const sizes = ['Bytes', 'KB', 'MB', 'GB'];
+        const i = Math.floor(Math.log(bytes) / Math.log(k));
+        return parseFloat((bytes / Math.pow(k, i)).toFixed(2)) + ' ' + sizes[i];
+    }
+    
+    function resetUploadForm() {
+        uploadProgress.style.display = 'none';
+        uploadBtn.disabled = false;
+        uploadBtn.innerHTML = '<i data-feather="upload" class="me-2"></i>Upload Document';
+        progressBar.style.width = '0%';
+        progressPercent.textContent = '0%';
+        feather.replace();
+    }
+    
+    function showAlert(message, type) {
+        const alertDiv = document.createElement('div');
+        alertDiv.className = `alert alert-${type} alert-dismissible fade show`;
+        alertDiv.innerHTML = `
+            <i data-feather="alert-circle" class="me-2"></i>
+            ${message}
+            <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+        `;
+        
+        const container = document.querySelector('main .container-fluid');
+        container.insertBefore(alertDiv, container.firstChild);
+        
+        feather.replace();
+        
+        // Auto-dismiss after 5 seconds
+        setTimeout(() => {
+            if (alertDiv.parentNode) {
+                alertDiv.remove();
+            }
+        }, 5000);
+    }
+});
+</script>
+{% endblock %}

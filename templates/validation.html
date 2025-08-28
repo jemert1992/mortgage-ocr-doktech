@@ -1,0 +1,295 @@
+{% extends "base.html" %}
+
+{% block title %}Validation Dashboard - DOKTECH 2.0{% endblock %}
+
+{% block content %}
+<div class="row">
+    <div class="col-12">
+        <div class="d-flex justify-content-between align-items-center mb-4">
+            <h1 class="h3">
+                <i data-feather="check-circle" class="me-2"></i>Validation Dashboard
+            </h1>
+            <div class="text-muted">
+                Human-in-the-Loop Document Review
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Validation Statistics -->
+<div class="row mb-4">
+    <div class="col-md-3">
+        <div class="card bg-warning text-dark">
+            <div class="card-body">
+                <div class="d-flex align-items-center">
+                    <i data-feather="clock" class="me-3" style="width: 2rem; height: 2rem;"></i>
+                    <div>
+                        <div class="h4 mb-0">{{ pending_tasks | length }}</div>
+                        <div class="small">Pending Tasks</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+    
+    <div class="col-md-3">
+        <div class="card bg-info text-white">
+            <div class="card-body">
+                <div class="d-flex align-items-center">
+                    <i data-feather="user" class="me-3" style="width: 2rem; height: 2rem;"></i>
+                    <div>
+                        <div class="h4 mb-0">{{ my_tasks | length }}</div>
+                        <div class="small">My Tasks</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+    
+    <div class="col-md-3">
+        <div class="card bg-danger text-white">
+            <div class="card-body">
+                <div class="d-flex align-items-center">
+                    <i data-feather="alert-triangle" class="me-3" style="width: 2rem; height: 2rem;"></i>
+                    <div>
+                        <div class="h4 mb-0">{{ pending_tasks | selectattr('priority', 'equalto', 3) | list | length }}</div>
+                        <div class="small">High Priority</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+    
+    <div class="col-md-3">
+        <div class="card bg-success text-white">
+            <div class="card-body">
+                <div class="d-flex align-items-center">
+                    <i data-feather="check" class="me-3" style="width: 2rem; height: 2rem;"></i>
+                    <div>
+                        <div class="h4 mb-0">85%</div>
+                        <div class="small">Completion Rate</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="row">
+    <!-- My Assigned Tasks -->
+    <div class="col-lg-6">
+        <div class="card">
+            <div class="card-header d-flex justify-content-between align-items-center">
+                <h5 class="mb-0">
+                    <i data-feather="user-check" class="me-2"></i>My Assigned Tasks
+                </h5>
+                <span class="badge bg-secondary">{{ my_tasks | length }}</span>
+            </div>
+            <div class="card-body">
+                {% if my_tasks %}
+                <div class="list-group list-group-flush">
+                    {% for task in my_tasks %}
+                    <div class="list-group-item d-flex justify-content-between align-items-start px-0">
+                        <div class="flex-grow-1">
+                            <div class="d-flex justify-content-between align-items-start mb-1">
+                                <div class="fw-medium">{{ task.document.original_filename }}</div>
+                                <small class="text-muted">{{ task.created_at.strftime('%m/%d %H:%M') }}</small>
+                            </div>
+                            
+                            <div class="mb-2">
+                                <span class="badge bg-{{ 'danger' if task.priority == 3 else 'warning' if task.priority == 2 else 'secondary' }} me-1">
+                                    {{ 'High' if task.priority == 3 else 'Medium' if task.priority == 2 else 'Low' }}
+                                </span>
+                                <span class="badge bg-info">{{ task.task_type.replace('_', ' ').title() }}</span>
+                                {% if task.status == 'in_progress' %}
+                                <span class="badge bg-warning">In Progress</span>
+                                {% endif %}
+                            </div>
+                            
+                            <p class="text-muted small mb-2">{{ task.description[:100] }}{{ '...' if task.description and task.description|length > 100 else '' }}</p>
+                            
+                            <div class="d-flex gap-2">
+                                <a href="{{ url_for('validation_task', task_id=task.id) }}" 
+                                   class="btn btn-primary btn-sm">
+                                    <i data-feather="{{ 'play' if task.status == 'pending' else 'edit' }}" class="me-1"></i>
+                                    {{ 'Start' if task.status == 'pending' else 'Continue' }}
+                                </a>
+                                <a href="{{ url_for('view_document', doc_id=task.document.id) }}" 
+                                   class="btn btn-outline-secondary btn-sm">
+                                    <i data-feather="eye" class="me-1"></i>View Doc
+                                </a>
+                            </div>
+                        </div>
+                    </div>
+                    {% endfor %}
+                </div>
+                {% else %}
+                <div class="text-center py-4">
+                    <i data-feather="check-circle" class="text-success" style="width: 3rem; height: 3rem;"></i>
+                    <p class="text-muted mt-2 mb-0">No tasks assigned to you</p>
+                </div>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+    
+    <!-- Available Tasks -->
+    <div class="col-lg-6">
+        <div class="card">
+            <div class="card-header d-flex justify-content-between align-items-center">
+                <h5 class="mb-0">
+                    <i data-feather="inbox" class="me-2"></i>Available Tasks
+                </h5>
+                <span class="badge bg-secondary">{{ pending_tasks | length }}</span>
+            </div>
+            <div class="card-body">
+                {% if pending_tasks %}
+                <div class="list-group list-group-flush">
+                    {% for task in pending_tasks[:10] %}
+                    <div class="list-group-item d-flex justify-content-between align-items-start px-0">
+                        <div class="flex-grow-1">
+                            <div class="d-flex justify-content-between align-items-start mb-1">
+                                <div class="fw-medium">{{ task.document.original_filename }}</div>
+                                <small class="text-muted">{{ task.created_at.strftime('%m/%d %H:%M') }}</small>
+                            </div>
+                            
+                            <div class="mb-2">
+                                <span class="badge bg-{{ 'danger' if task.priority == 3 else 'warning' if task.priority == 2 else 'secondary' }} me-1">
+                                    {{ 'High' if task.priority == 3 else 'Medium' if task.priority == 2 else 'Low' }}
+                                </span>
+                                <span class="badge bg-info">{{ task.task_type.replace('_', ' ').title() }}</span>
+                                {% if task.assigned_to %}
+                                <span class="badge bg-secondary">Assigned</span>
+                                {% endif %}
+                            </div>
+                            
+                            <p class="text-muted small mb-2">{{ task.description[:80] }}{{ '...' if task.description and task.description|length > 80 else '' }}</p>
+                            
+                            <div class="d-flex gap-2">
+                                {% if not task.assigned_to %}
+                                <button class="btn btn-outline-primary btn-sm" 
+                                        onclick="assignTaskToMe({{ task.id }})">
+                                    <i data-feather="user-plus" class="me-1"></i>Assign to Me
+                                </button>
+                                {% endif %}
+                                <a href="{{ url_for('view_document', doc_id=task.document.id) }}" 
+                                   class="btn btn-outline-secondary btn-sm">
+                                    <i data-feather="eye" class="me-1"></i>View Doc
+                                </a>
+                            </div>
+                        </div>
+                    </div>
+                    {% endfor %}
+                </div>
+                
+                {% if pending_tasks | length > 10 %}
+                <div class="text-center mt-3">
+                    <small class="text-muted">Showing 10 of {{ pending_tasks | length }} tasks</small>
+                </div>
+                {% endif %}
+                {% else %}
+                <div class="text-center py-4">
+                    <i data-feather="check-circle" class="text-success" style="width: 3rem; height: 3rem;"></i>
+                    <p class="text-muted mt-2 mb-0">No pending validation tasks</p>
+                </div>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Task Filters and Search -->
+<div class="row mt-4">
+    <div class="col-12">
+        <div class="card">
+            <div class="card-header">
+                <h5 class="mb-0">
+                    <i data-feather="filter" class="me-2"></i>Task Filters
+                </h5>
+            </div>
+            <div class="card-body">
+                <form class="row g-3" method="GET">
+                    <div class="col-md-3">
+                        <label class="form-label">Task Type</label>
+                        <select class="form-select" name="task_type">
+                            <option value="">All Types</option>
+                            <option value="full_review">Full Review</option>
+                            <option value="ocr_review">OCR Review</option>
+                            <option value="ai_validation">AI Validation</option>
+                            <option value="requirement_review">Requirement Review</option>
+                            <option value="compliance_check">Compliance Check</option>
+                        </select>
+                    </div>
+                    
+                    <div class="col-md-3">
+                        <label class="form-label">Priority</label>
+                        <select class="form-select" name="priority">
+                            <option value="">All Priorities</option>
+                            <option value="3">High</option>
+                            <option value="2">Medium</option>
+                            <option value="1">Low</option>
+                        </select>
+                    </div>
+                    
+                    <div class="col-md-3">
+                        <label class="form-label">Status</label>
+                        <select class="form-select" name="status">
+                            <option value="">All Status</option>
+                            <option value="pending">Pending</option>
+                            <option value="in_progress">In Progress</option>
+                            <option value="completed">Completed</option>
+                        </select>
+                    </div>
+                    
+                    <div class="col-md-3">
+                        <label class="form-label">&nbsp;</label>
+                        <div class="d-grid">
+                            <button type="submit" class="btn btn-primary">
+                                <i data-feather="search" class="me-1"></i>Filter
+                            </button>
+                        </div>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+function assignTaskToMe(taskId) {
+    if (!confirm('Assign this task to yourself?')) {
+        return;
+    }
+    
+    fetch(`/validation/assign/${taskId}`, {
+        method: 'POST',
+        headers: {
+            'Content-Type': 'application/json',
+        }
+    })
+    .then(response => response.json())
+    .then(data => {
+        if (data.success) {
+            location.reload();
+        } else {
+            alert('Failed to assign task: ' + (data.error || 'Unknown error'));
+        }
+    })
+    .catch(error => {
+        console.error('Assignment error:', error);
+        alert('Failed to assign task. Please try again.');
+    });
+}
+
+// Auto-refresh every 30 seconds
+setInterval(function() {
+    if (!document.hidden) {
+        location.reload();
+    }
+}, 30000);
+
+feather.replace();
+</script>
+{% endblock %}

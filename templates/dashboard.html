@@ -1,0 +1,254 @@
+{% extends "base.html" %}
+
+{% block title %}Dashboard - DOKTECH 2.0{% endblock %}
+
+{% block content %}
+<!-- This template is identical to index.html for consistency -->
+<!-- The dashboard route renders the same content as the index route -->
+
+<div class="row">
+    <div class="col-12">
+        <div class="d-flex justify-content-between align-items-center mb-4">
+            <h1 class="h3">
+                <i data-feather="activity" class="me-2"></i>Dashboard
+            </h1>
+            <div class="text-muted">
+                Welcome back, <strong>{{ current_user.username }}</strong>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Quick Stats -->
+<div class="row mb-4">
+    <div class="col-md-3">
+        <div class="card bg-primary text-white">
+            <div class="card-body">
+                <div class="d-flex align-items-center">
+                    <i data-feather="file-text" class="me-3" style="width: 2rem; height: 2rem;"></i>
+                    <div>
+                        <div class="h4 mb-0">{{ stats.total_documents }}</div>
+                        <div class="small">Total Documents</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+    
+    <div class="col-md-3">
+        <div class="card bg-warning text-dark">
+            <div class="card-body">
+                <div class="d-flex align-items-center">
+                    <i data-feather="clock" class="me-3" style="width: 2rem; height: 2rem;"></i>
+                    <div>
+                        <div class="h4 mb-0">{{ stats.processing }}</div>
+                        <div class="small">Processing</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+    
+    <div class="col-md-3">
+        <div class="card bg-info text-white">
+            <div class="card-body">
+                <div class="d-flex align-items-center">
+                    <i data-feather="check-circle" class="me-3" style="width: 2rem; height: 2rem;"></i>
+                    <div>
+                        <div class="h4 mb-0">{{ stats.validation_pending }}</div>
+                        <div class="small">Pending Validation</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+    
+    <div class="col-md-3">
+        <div class="card bg-success text-white">
+            <div class="card-body">
+                <div class="d-flex align-items-center">
+                    <i data-feather="trending-up" class="me-3" style="width: 2rem; height: 2rem;"></i>
+                    <div>
+                        <div class="h4 mb-0">{{ stats.completed_today }}</div>
+                        <div class="small">Completed Today</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="row">
+    <!-- Recent Documents -->
+    <div class="col-lg-8">
+        <div class="card">
+            <div class="card-header d-flex justify-content-between align-items-center">
+                <h5 class="mb-0">
+                    <i data-feather="folder" class="me-2"></i>Recent Documents
+                </h5>
+                <a href="{{ url_for('upload_document') }}" class="btn btn-primary btn-sm">
+                    <i data-feather="plus" class="me-1"></i>Upload New
+                </a>
+            </div>
+            <div class="card-body">
+                {% if recent_docs %}
+                <div class="table-responsive">
+                    <table class="table table-hover">
+                        <thead>
+                            <tr>
+                                <th>Document</th>
+                                <th>Status</th>
+                                <th>Confidence</th>
+                                <th>Uploaded</th>
+                                <th>Actions</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for doc in recent_docs %}
+                            <tr>
+                                <td>
+                                    <div class="d-flex align-items-center">
+                                        <i data-feather="file" class="me-2 text-muted"></i>
+                                        <div>
+                                            <div class="fw-medium">{{ doc.original_filename }}</div>
+                                            <small class="text-muted">{{ (doc.file_size / 1024) | round(1) }} KB</small>
+                                        </div>
+                                    </div>
+                                </td>
+                                <td>
+                                    <span class="badge bg-{{ 'success' if doc.status.value == 'validated' else 'warning' if doc.status.value in ['processing', 'validation_required'] else 'info' }}">
+                                        {{ doc.status.value.replace('_', ' ').title() }}
+                                    </span>
+                                </td>
+                                <td>
+                                    {% if doc.ai_confidence %}
+                                    <div class="progress" style="height: 8px;">
+                                        <div class="progress-bar bg-{{ 'success' if doc.ai_confidence > 0.8 else 'warning' if doc.ai_confidence > 0.5 else 'danger' }}" 
+                                             style="width: {{ (doc.ai_confidence * 100) | round(0) }}%"></div>
+                                    </div>
+                                    <small class="text-muted">{{ (doc.ai_confidence * 100) | round(0) }}%</small>
+                                    {% else %}
+                                    <span class="text-muted">-</span>
+                                    {% endif %}
+                                </td>
+                                <td>
+                                    <small class="text-muted">{{ doc.created_at.strftime('%m/%d/%Y %H:%M') }}</small>
+                                </td>
+                                <td>
+                                    <a href="{{ url_for('view_document', doc_id=doc.id) }}" class="btn btn-outline-primary btn-sm">
+                                        <i data-feather="eye" class="me-1"></i>View
+                                    </a>
+                                </td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+                {% else %}
+                <div class="text-center py-4">
+                    <i data-feather="inbox" class="text-muted" style="width: 3rem; height: 3rem;"></i>
+                    <p class="text-muted mt-2">No documents uploaded yet</p>
+                    <a href="{{ url_for('upload_document') }}" class="btn btn-primary">
+                        <i data-feather="upload" class="me-2"></i>Upload Your First Document
+                    </a>
+                </div>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+    
+    <!-- Validation Tasks -->
+    <div class="col-lg-4">
+        <div class="card">
+            <div class="card-header d-flex justify-content-between align-items-center">
+                <h5 class="mb-0">
+                    <i data-feather="clipboard" class="me-2"></i>Validation Tasks
+                </h5>
+                {% if current_user.has_permission(current_user.role.__class__.ANALYST) %}
+                <a href="{{ url_for('validation_dashboard') }}" class="btn btn-outline-primary btn-sm">
+                    View All
+                </a>
+                {% endif %}
+            </div>
+            <div class="card-body">
+                {% if validation_tasks %}
+                <div class="list-group list-group-flush">
+                    {% for task in validation_tasks %}
+                    <div class="list-group-item d-flex justify-content-between align-items-start px-0">
+                        <div class="flex-grow-1">
+                            <div class="fw-medium">{{ task.document.original_filename }}</div>
+                            <small class="text-muted">{{ task.task_type.replace('_', ' ').title() }}</small>
+                            <div class="mt-1">
+                                <span class="badge bg-{{ 'danger' if task.priority == 3 else 'warning' if task.priority == 2 else 'secondary' }}">
+                                    {{ 'High' if task.priority == 3 else 'Medium' if task.priority == 2 else 'Low' }} Priority
+                                </span>
+                            </div>
+                        </div>
+                        <div class="text-end">
+                            <small class="text-muted">{{ task.created_at.strftime('%m/%d') }}</small>
+                            {% if current_user.has_permission(current_user.role.__class__.ANALYST) %}
+                            <div class="mt-1">
+                                <a href="{{ url_for('validation_task', task_id=task.id) }}" class="btn btn-outline-primary btn-xs">
+                                    Start
+                                </a>
+                            </div>
+                            {% endif %}
+                        </div>
+                    </div>
+                    {% endfor %}
+                </div>
+                {% else %}
+                <div class="text-center py-3">
+                    <i data-feather="check-circle" class="text-success" style="width: 2rem; height: 2rem;"></i>
+                    <p class="text-muted mt-2 mb-0">No pending validation tasks</p>
+                </div>
+                {% endif %}
+            </div>
+        </div>
+        
+        <!-- Quick Actions -->
+        <div class="card mt-3">
+            <div class="card-header">
+                <h5 class="mb-0">
+                    <i data-feather="zap" class="me-2"></i>Quick Actions
+                </h5>
+            </div>
+            <div class="card-body">
+                <div class="d-grid gap-2">
+                    <a href="{{ url_for('upload_document') }}" class="btn btn-primary">
+                        <i data-feather="upload" class="me-2"></i>Upload Document
+                    </a>
+                    {% if current_user.has_permission(current_user.role.__class__.ANALYST) %}
+                    <a href="{{ url_for('validation_dashboard') }}" class="btn btn-outline-secondary">
+                        <i data-feather="check-circle" class="me-2"></i>Review Tasks
+                    </a>
+                    {% endif %}
+                    {% if current_user.has_permission(current_user.role.__class__.MANAGER) %}
+                    <a href="{{ url_for('audit_dashboard') }}" class="btn btn-outline-secondary">
+                        <i data-feather="shield" class="me-2"></i>Audit Trail
+                    </a>
+                    {% endif %}
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+// Auto-refresh stats every 30 seconds
+setInterval(function() {
+    // Only refresh if page is visible
+    if (!document.hidden) {
+        location.reload();
+    }
+}, 30000);
+
+// Initialize tooltips
+var tooltipTriggerList = [].slice.call(document.querySelectorAll('[data-bs-toggle="tooltip"]'));
+var tooltipList = tooltipTriggerList.map(function (tooltipTriggerEl) {
+    return new bootstrap.Tooltip(tooltipTriggerEl);
+});
+</script>
+{% endblock %}
