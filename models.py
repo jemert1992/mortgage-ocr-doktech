@@ -56,6 +56,13 @@ class Document(db.Model):
     ai_confidence = db.Column(db.Float)
     processing_time = db.Column(db.Float)
     
+    # Progress tracking
+    progress_stage = db.Column(db.String(50), default='uploaded')  # uploaded, converting, ocr_processing, ai_analysis, complete
+    progress_percentage = db.Column(db.Integer, default=0)
+    progress_message = db.Column(db.String(200))
+    current_page = db.Column(db.Integer)
+    total_pages = db.Column(db.Integer)
+    
     # Relationships
     user = db.relationship('User', backref='documents')
     dna = db.relationship('DocumentDNA', backref='document', uselist=False)

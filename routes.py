@@ -85,8 +85,17 @@ def upload_document():
                                       'document', document.id, 
                                       new_values={'filename': filename})
                 
-                flash('Document uploaded successfully', 'success')
-                return redirect(url_for('process_document', doc_id=document.id))
+                # Return JSON response for AJAX uploads
+                if request.content_type and 'multipart/form-data' in request.content_type:
+                    return jsonify({
+                        'success': True,
+                        'document_id': document.id,
+                        'filename': filename,
+                        'message': f'Document uploaded successfully'
+                    })
+                else:
+                    flash('Document uploaded successfully', 'success')
+                    return redirect(url_for('process_document', doc_id=document.id))
                 
             except Exception as e:
                 app.logger.error(f"Upload error: {str(e)}")
@@ -297,6 +306,27 @@ def document_status(doc_id):
         'ocr_confidence': document.ocr_confidence,
         'ai_confidence': document.ai_confidence,
         'updated_at': document.updated_at.isoformat() if document.updated_at else None
+    })
+
+@app.route('/api/document/<int:doc_id>/progress')
+@login_required
+def get_document_progress(doc_id):
+    """Get real-time document processing progress"""
+    document = Document.query.get_or_404(doc_id)
+    
+    # Check user permission
+    if document.uploaded_by != current_user.id and not current_user.has_permission(UserRole.MANAGER):
+        return jsonify({'error': 'Access denied'}), 403
+    
+    return jsonify({
+        'id': document.id,
+        'status': document.status.value,
+        'progress_stage': document.progress_stage or 'uploaded',
+        'progress_percentage': document.progress_percentage or 0,
+        'progress_message': document.progress_message or 'Waiting to start...',
+        'current_page': document.current_page,
+        'total_pages': document.total_pages,
+        'filename': document.original_filename
     })
 
 # Error handlers
