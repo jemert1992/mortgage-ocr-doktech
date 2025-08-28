@@ -4,10 +4,10 @@ import logging
 from typing import Dict, Any, List
 import pytesseract
 from PIL import Image
-import pdf2image
 from google.cloud import vision
 
 from services.google_vision_service import GoogleVisionService
+from services.pdf_service import PDFService
 from utils.helpers import get_file_extension
 
 class OCRResult:
@@ -25,6 +25,7 @@ class OCRService:
         self.logger = logging.getLogger(__name__)
         self.tesseract_cmd = os.environ.get("TESSERACT_CMD", "tesseract")
         self.google_vision = GoogleVisionService()
+        self.pdf_service = PDFService()
         self.confidence_threshold = 0.7
     
     def process_document(self, document) -> Dict[str, Any]:
@@ -42,42 +43,46 @@ class OCRService:
             raise
     
     def _process_pdf(self, document) -> Dict[str, Any]:
-        """Process PDF document"""
-        # Convert PDF to images
-        images = pdf2image.convert_from_path(document.file_path, dpi=300)
+        """Process PDF document using PyMuPDF for image conversion"""
+        # Create temp directory for PDF images
+        temp_dir = f"/tmp/pdf_{document.id}"
+        os.makedirs(temp_dir, exist_ok=True)
         
-        results = []
-        total_confidence = 0.0
-        
-        for page_num, image in enumerate(images, 1):
-            self.logger.info(f"Processing page {page_num} of document {document.id}")
+        try:
+            # Convert PDF to images using PDFService
+            image_paths = self.pdf_service.convert_pdf_to_images(document.file_path, temp_dir, dpi=300)
             
-            # Save temporary image
-            temp_path = f"/tmp/page_{document.id}_{page_num}.png"
-            image.save(temp_path)
+            if not image_paths:
+                raise Exception("Failed to convert PDF to images")
             
-            try:
-                page_result = self._process_single_image(temp_path, page_num)
+            results = []
+            total_confidence = 0.0
+            
+            for page_num, image_path in enumerate(image_paths, 1):
+                self.logger.info(f"Processing page {page_num} of document {document.id}")
+                
+                page_result = self._process_single_image(image_path, page_num)
                 results.append(page_result)
                 total_confidence += page_result['confidence']
-                
-            finally:
-                # Clean up temporary file
-                if os.path.exists(temp_path):
-                    os.remove(temp_path)
-        
-        # Combine results
-        combined_text = "\n\n--- PAGE BREAK ---\n\n".join([r['text'] for r in results])
-        avg_confidence = total_confidence / len(results) if results else 0.0
-        
-        return {
-            'text': combined_text,
-            'confidence': avg_confidence,
-            'pages': results,
-            'page_count': len(results),
-            'method': 'dual_ocr',
-            'engines_used': ['tesseract', 'google_vision']
-        }
+            
+            # Combine results
+            combined_text = "\n\n--- PAGE BREAK ---\n\n".join([r['text'] for r in results])
+            avg_confidence = total_confidence / len(results) if results else 0.0
+            
+            return {
+                'text': combined_text,
+                'confidence': avg_confidence,
+                'pages': results,
+                'page_count': len(results),
+                'method': 'dual_ocr',
+                'engines_used': ['tesseract', 'google_vision']
+            }
+            
+        finally:
+            # Clean up temporary files
+            if os.path.exists(temp_dir):
+                import shutil
+                shutil.rmtree(temp_dir, ignore_errors=True)
     
     def _process_image(self, document) -> Dict[str, Any]:
         """Process image document"""
