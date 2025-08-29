@@ -114,9 +114,9 @@ class OCRService:
                         document.current_page = page_num
                         db.session.commit()
                     
-                    # Process page with smart engine selection
+                    # Process page with smart engine selection + Gemini analysis
                     try:
-                        page_result = self._process_single_page(image_path, page_num, use_tesseract_first)
+                        page_result = self._process_single_page_with_gemini(image_path, page_num, use_tesseract_first)
                         results.append(page_result)
                         total_confidence += page_result.get('confidence', 0.0)
                         
@@ -143,10 +143,24 @@ class OCRService:
                     self.logger.info(f"Batch completed. Pausing {pause_time}s...")
                     time.sleep(pause_time)
             
-            # Combine results
+            # Combine results with Gemini page insights
             successful_results = [r for r in results if 'error' not in r]
-            combined_text = "\n\n--- PAGE BREAK ---\n\n".join([r['text'] for r in successful_results])
+            
+            # Create enhanced text with page insights
+            enhanced_pages = []
+            for r in successful_results:
+                page_content = f"=== PAGE {r['page_number']} ==="
+                if r.get('gemini_analysis'):
+                    gemini = r['gemini_analysis']
+                    page_content += f"\n[GEMINI INSIGHTS: {gemini.get('document_type', 'Unknown')} | {gemini.get('key_info', 'No key info')}]\n"
+                page_content += r['text']
+                enhanced_pages.append(page_content)
+            
+            combined_text = "\n\n--- PAGE BREAK ---\n\n".join(enhanced_pages)
             avg_confidence = total_confidence / len(successful_results) if successful_results else 0.0
+            
+            # Extract Gemini insights for document-level understanding
+            gemini_insights = [r.get('gemini_analysis', {}) for r in successful_results]
             
             return {
                 'text': combined_text,
@@ -154,7 +168,8 @@ class OCRService:
                 'pages': results,
                 'total_pages': total_pages,
                 'successful_pages': len(successful_results),
-                'engine': 'hybrid_dual_ai'
+                'engine': 'hybrid_dual_ai_gemini',
+                'gemini_page_insights': gemini_insights
             }
             
         finally:
@@ -164,6 +179,34 @@ class OCRService:
                 shutil.rmtree(temp_dir, ignore_errors=True)
             except:
                 pass
+    
+    def _process_single_page_with_gemini(self, image_path: str, page_num: int, use_tesseract_first: bool = False) -> Dict[str, Any]:
+        """Process single page with OCR + Gemini analysis for comprehensive understanding"""
+        
+        # First get OCR text
+        ocr_result = self._process_single_page(image_path, page_num, use_tesseract_first)
+        
+        # Then analyze the page with Gemini for deep understanding
+        try:
+            from services.gemini_service import GeminiService
+            gemini = GeminiService()
+            
+            self.logger.info(f"Analyzing page {page_num} with Gemini AI...")
+            gemini_analysis = gemini.analyze_document_image(image_path)
+            
+            # Enhance OCR result with Gemini insights
+            ocr_result['gemini_analysis'] = gemini_analysis
+            ocr_result['enhanced_confidence'] = min(1.0, ocr_result.get('confidence', 0) + 0.2)  # Boost confidence with Gemini
+            
+            doc_type = gemini_analysis.get('document_type', 'Unknown type')
+            word_count = len(ocr_result.get('text', '').split())
+            self.logger.info(f"Page {page_num}: {doc_type} - {word_count} words extracted")
+            
+        except Exception as e:
+            self.logger.warning(f"Gemini analysis failed for page {page_num}: {str(e)}")
+            ocr_result['gemini_error'] = str(e)
+        
+        return ocr_result
     
     def _process_single_page(self, image_path: str, page_num: int, use_tesseract_first: bool = False) -> Dict[str, Any]:
         """Process single page with smart engine selection"""
@@ -206,68 +249,37 @@ class OCRService:
                     }
     
     def _run_tesseract(self, image_path: str, page_number: int) -> Dict[str, Any]:
-        """Run Tesseract OCR with timeout protection"""
-        import signal
-        import subprocess
-        import tempfile
-        
-        class TimeoutError(Exception):
-            pass
-        
-        def timeout_handler(signum, frame):
-            raise TimeoutError("Tesseract OCR timeout")
-        
+        """Run Tesseract OCR with proper error handling"""
         try:
-            # Set timeout (30 seconds max per page)
-            signal.signal(signal.SIGALRM, timeout_handler)
-            signal.alarm(30)
+            image = Image.open(image_path)
             
-            try:
-                image = Image.open(image_path)
-                
-                # Quick text extraction without detailed data (faster)
-                text = pytesseract.image_to_string(image, config='--psm 6 -c tessedit_do_invert=0')
-                
-                # Simple confidence estimation based on text quality
-                words = text.split()
-                confidence = min(0.8, len(words) / 50.0) if words else 0.0
-                
-                signal.alarm(0)  # Cancel timeout
-                
-                return {
-                    'text': text.strip(),
-                    'confidence': confidence,
-                    'page_number': page_number,
-                    'engine': 'tesseract_fast',
-                    'words': len(words)
-                }
-                
-            except TimeoutError:
-                signal.alarm(0)
-                self.logger.warning(f"Tesseract timeout on page {page_number}, using basic extraction")
-                
-                # Fallback: very simple extraction
-                try:
-                    # Use basic mode with minimal processing
-                    simple_text = pytesseract.image_to_string(image, config='--psm 8')
-                    return {
-                        'text': simple_text.strip(),
-                        'confidence': 0.3,  # Lower confidence for timeout fallback
-                        'page_number': page_number,
-                        'engine': 'tesseract_basic',
-                        'words': len(simple_text.split()) if simple_text else 0
-                    }
-                except:
-                    return {
-                        'text': f'[Page {page_number} - OCR timeout, content not extracted]',
-                        'confidence': 0.0,
-                        'page_number': page_number,
-                        'engine': 'tesseract_timeout',
-                        'error': 'OCR processing timeout'
-                    }
+            # Quick text extraction without detailed data (faster)
+            text = pytesseract.image_to_string(image, config='--psm 6 -c tessedit_do_invert=0')
             
+            # Better confidence estimation based on text quality
+            words = text.split()
+            word_count = len(words)
+            
+            # Calculate confidence based on multiple factors
+            if word_count == 0:
+                confidence = 0.0
+            elif word_count < 5:
+                confidence = 0.3
+            elif word_count < 20:
+                confidence = 0.5
+            else:
+                # Higher confidence for pages with more text
+                confidence = min(0.9, 0.5 + (word_count / 100.0))
+            
+            return {
+                'text': text.strip(),
+                'confidence': confidence,
+                'page_number': page_number,
+                'engine': 'tesseract_ocr',
+                'words': word_count
+            }
+                
         except Exception as e:
-            signal.alarm(0)  # Make sure to cancel timeout
             self.logger.error(f"Tesseract OCR failed: {str(e)}")
             return {
                 'text': '',
