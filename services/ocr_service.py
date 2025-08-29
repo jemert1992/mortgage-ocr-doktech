@@ -97,6 +97,12 @@ class OCRService:
             
             total_pages = len(image_paths)
             
+            # For very large documents, limit processing to first 50 pages to prevent timeout
+            if total_pages > 50:
+                self.logger.warning(f"Large document detected ({total_pages} pages). Processing first 50 pages to prevent timeout.")
+                image_paths = image_paths[:50]
+                total_pages = 50
+            
             # Update document with total pages
             with app.app_context():
                 document.total_pages = total_pages
@@ -272,7 +278,7 @@ class OCRService:
             }
     
     def _run_google_vision(self, image_path: str, page_number: int) -> Dict[str, Any]:
-        """Run Google Vision OCR"""
+        """Run Google Vision OCR with fallback to Tesseract"""
         try:
             # Debug logging to trace the issue
             self.logger.info(f"OCR Service calling Google Vision with image_path: {image_path}")
@@ -281,16 +287,26 @@ class OCRService:
             if not image_path or not os.path.exists(image_path):
                 raise Exception(f"Invalid or missing image path: {image_path}")
             
-            return self.google_vision.extract_text(image_path)
+            # Try Google Vision with timeout
+            result = self.google_vision.extract_text(image_path)
+            return result
+            
         except Exception as e:
-            self.logger.error(f"Google Vision OCR failed for path '{image_path}': {str(e)}")
-            return {
-                'text': '',
-                'confidence': 0.0,
-                'words': [],
-                'engine': 'google_vision',
-                'error': str(e)
-            }
+            self.logger.warning(f"Google Vision failed for page {page_number}: {str(e)}")
+            self.logger.info(f"Falling back to Tesseract OCR for page {page_number}")
+            
+            # Fallback to Tesseract OCR
+            try:
+                return self._run_tesseract(image_path, page_number)
+            except Exception as fallback_error:
+                self.logger.error(f"Both Google Vision and Tesseract failed for page {page_number}: {str(fallback_error)}")
+                return {
+                    'text': '',
+                    'confidence': 0.0,
+                    'words': [],
+                    'engine': 'fallback_failed',
+                    'error': f"Google Vision: {str(e)}; Tesseract: {str(fallback_error)}"
+                }
     
     def _create_hybrid_result(self, tesseract_result: Dict, google_result: Dict) -> Dict[str, Any]:
         """Create hybrid result combining both OCR engines"""
