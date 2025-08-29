@@ -325,6 +325,21 @@ def get_document_progress(doc_id):
         'filename': document.original_filename
     })
 
+@app.route('/api/validation/pending-count')
+@login_required
+def get_pending_validation_count():
+    """Get count of documents pending validation"""
+    try:
+        # Count documents that need validation (processed but not validated)
+        count = Document.query.filter(
+            Document.status.in_([DocumentStatus.OCR_COMPLETE, DocumentStatus.AI_ANALYZED, DocumentStatus.VALIDATION_REQUIRED])
+        ).count()
+        
+        return jsonify({'count': count})
+    except Exception as e:
+        app.logger.error(f"Error getting pending validation count: {str(e)}")
+        return jsonify({'count': 0})
+
 # Error handlers
 @app.errorhandler(404)
 def not_found_error(error):

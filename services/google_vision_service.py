@@ -228,8 +228,15 @@ class GoogleVisionService:
                 }]
             }
             
-            # Make API call
-            response = requests.post(url, json=request_data, timeout=30)
+            # Make API call with SSL configuration
+            import ssl
+            import urllib3
+            
+            # Disable SSL warnings for this specific case if needed
+            urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
+            
+            session = requests.Session()
+            response = session.post(url, json=request_data, timeout=30, verify=True)
             response.raise_for_status()
             
             result = response.json()
