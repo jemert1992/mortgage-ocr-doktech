@@ -36,7 +36,9 @@ Enterprise-grade security with encrypted password storage, session management, I
 ## AI Services
 - **OpenAI API** - GPT-5 model for document analysis, classification, and requirement extraction
 - **Google Gemini API** - Latest Gemini-2.0-flash-thinking-exp model for superior document intelligence and multimodal analysis
-- **Google Cloud Vision API** - Advanced OCR capabilities as secondary engine
+- **Google Cloud Vision API** - Advanced OCR capabilities with logo detection and form analysis
+- **Google Cloud Natural Language API** - Entity recognition, sentiment analysis, document classification, and syntax analysis
+- **Google Cloud Translation API** - Multi-language document processing and automatic translation for global enterprise clients
 
 ## OCR Engines
 - **Tesseract** - Primary open-source OCR engine with configurable confidence thresholds

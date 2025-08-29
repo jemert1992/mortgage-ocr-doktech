@@ -21,4 +21,6 @@ dependencies = [
     "pdf2image>=1.17.0",
     "python-magic>=0.4.27",
     "google-genai>=1.32.0",
+    "google-cloud-language>=2.17.2",
+    "google-cloud-translate>=3.21.1",
 ]

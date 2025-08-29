@@ -11,7 +11,7 @@ class GoogleVisionService:
     
     def __init__(self):
         self.logger = logging.getLogger(__name__)
-        self.api_key = os.environ.get("GOOGLE_API_KEY", "")
+        self.api_key = os.environ.get("GOOGLE_CLOUD_API_KEY", "")
         
         try:
             if self.api_key:
@@ -303,6 +303,145 @@ class GoogleVisionService:
         except Exception as e:
             self.logger.error(f"Google Vision text extraction with API key failed: {str(e)}")
             raise
+
+    def detect_logos(self, image_path: str) -> Dict[str, Any]:
+        """Detect logos and brands in document images"""
+        try:
+            if self.client == "api_key_client":
+                return self._detect_logos_with_api_key(image_path)
+            elif not self.client:
+                return {'error': 'Google Vision client not available'}
+            
+            with open(image_path, 'rb') as image_file:
+                content = image_file.read()
+            
+            image = vision.Image(content=content)
+            response = self.client.logo_detection(image=image)
+            
+            if response.error.message:
+                raise Exception(f"Google Vision API error: {response.error.message}")
+            
+            logos = []
+            for logo in response.logo_annotations:
+                # Extract bounding box coordinates
+                vertices = []
+                for vertex in logo.bounding_poly.vertices:
+                    vertices.append({'x': vertex.x, 'y': vertex.y})
+                
+                logos.append({
+                    'description': logo.description,
+                    'confidence': logo.score,
+                    'bounding_box': vertices
+                })
+            
+            return {
+                'logos': logos,
+                'total_logos': len(logos),
+                'confidence': sum(logo['confidence'] for logo in logos) / len(logos) if logos else 0.0,
+                'has_branded_content': len(logos) > 0
+            }
+            
+        except Exception as e:
+            self.logger.error(f"Logo detection failed: {str(e)}")
+            return {
+                'logos': [],
+                'total_logos': 0,
+                'confidence': 0.0,
+                'has_branded_content': False,
+                'error': str(e)
+            }
+    
+    def _detect_logos_with_api_key(self, image_path: str) -> Dict[str, Any]:
+        """Detect logos using Google Vision REST API with API key"""
+        try:
+            with open(image_path, 'rb') as image_file:
+                content = image_file.read()
+                image_base64 = base64.b64encode(content).decode('utf-8')
+            
+            url = f"https://vision.googleapis.com/v1/images:annotate?key={self.api_key}"
+            
+            request_data = {
+                "requests": [{
+                    "image": {
+                        "content": image_base64
+                    },
+                    "features": [{
+                        "type": "LOGO_DETECTION",
+                        "maxResults": 10
+                    }]
+                }]
+            }
+            
+            session = requests.Session()
+            response = session.post(url, json=request_data, timeout=30, verify=True)
+            response.raise_for_status()
+            
+            result = response.json()
+            
+            if 'error' in result:
+                raise Exception(f"Google Vision API error: {result['error']}")
+            
+            logo_annotations = result.get('responses', [{}])[0].get('logoAnnotations', [])
+            
+            logos = []
+            for logo in logo_annotations:
+                vertices = logo.get('boundingPoly', {}).get('vertices', [])
+                logos.append({
+                    'description': logo.get('description', ''),
+                    'confidence': logo.get('score', 0.8),
+                    'bounding_box': vertices
+                })
+            
+            return {
+                'logos': logos,
+                'total_logos': len(logos),
+                'confidence': sum(logo['confidence'] for logo in logos) / len(logos) if logos else 0.0,
+                'has_branded_content': len(logos) > 0
+            }
+            
+        except Exception as e:
+            self.logger.error(f"Logo detection with API key failed: {str(e)}")
+            return {
+                'logos': [],
+                'total_logos': 0,
+                'confidence': 0.0,
+                'has_branded_content': False,
+                'error': str(e)
+            }
+    
+    def comprehensive_vision_analysis(self, image_path: str) -> Dict[str, Any]:
+        """Perform comprehensive vision analysis including OCR, logos, and structure"""
+        try:
+            self.logger.info("Starting comprehensive Google Vision analysis")
+            
+            # Perform all vision analyses
+            ocr_result = self.extract_text(image_path)
+            logo_result = self.detect_logos(image_path)
+            feature_result = self.detect_document_features(image_path)
+            
+            return {
+                'ocr': ocr_result,
+                'logos': logo_result,
+                'features': feature_result,
+                'comprehensive_analysis': {
+                    'has_text': len(ocr_result.get('text', '')) > 0,
+                    'has_logos': logo_result.get('has_branded_content', False),
+                    'is_structured_document': len(feature_result.get('blocks', [])) > 1,
+                    'overall_confidence': (
+                        ocr_result.get('confidence', 0) + 
+                        logo_result.get('confidence', 0)
+                    ) / 2
+                }
+            }
+            
+        except Exception as e:
+            self.logger.error(f"Comprehensive vision analysis failed: {str(e)}")
+            return {
+                'ocr': {'error': str(e)},
+                'logos': {'error': str(e)},
+                'features': {'error': str(e)},
+                'error': str(e)
+            }
 
     def is_available(self) -> bool:
         """Check if Google Vision service is available"""

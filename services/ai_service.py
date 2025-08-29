@@ -10,6 +10,9 @@ from openai import OpenAI
 
 from models import RequirementExtraction, db
 from services.gemini_service import GeminiService
+from services.natural_language_service import NaturalLanguageService
+from services.translation_service import TranslationService
+from services.google_vision_service import GoogleVisionService
 from app import app
 
 class AIService:
@@ -19,6 +22,9 @@ class AIService:
         self.logger = logging.getLogger(__name__)
         self.openai_client = OpenAI(api_key=os.environ.get("OPENAI_API_KEY", ""))
         self.gemini_service = GeminiService()
+        self.natural_language_service = NaturalLanguageService()
+        self.translation_service = TranslationService()
+        self.vision_service = GoogleVisionService()
         self.model = "gpt-5"  # Latest model as of August 2025
         self.confidence_threshold = 0.8
     
@@ -51,7 +57,7 @@ class AIService:
             # Update progress for Gemini analysis
             with app.app_context():
                 document.progress_stage = 'ai_analysis'
-                document.progress_percentage = 90
+                document.progress_percentage = 88
                 document.progress_message = '🧠 Applying Gemini\'s superior intelligence for advanced document understanding...'
                 db.session.commit()
             
@@ -62,7 +68,24 @@ class AIService:
                 document_context=f"Document: {document.original_filename}, Type: {classification.get('type', 'Unknown')}"
             )
             
-            # Combine and synthesize results from both AI systems
+            # Update progress for Google Cloud Natural Language analysis
+            with app.app_context():
+                document.progress_stage = 'ai_analysis'
+                document.progress_percentage = 92
+                document.progress_message = '🌐 Performing advanced Natural Language analysis and multi-language processing...'
+                db.session.commit()
+            
+            # Perform Google Cloud Natural Language analysis
+            nl_analysis = self.natural_language_service.comprehensive_analysis(text_content)
+            
+            # Detect language and translate if needed
+            language_analysis = self.translation_service.analyze_document_language_profile(text_content)
+            translated_content = None
+            if language_analysis.get('translation_recommended', False):
+                translation_result = self.translation_service.translate_text(text_content, 'en')
+                translated_content = translation_result.get('translated_text')
+            
+            # Combine and synthesize results from all AI systems
             combined_analysis = self._synthesize_ai_results(
                 openai_results={
                     'classification': classification,
@@ -74,6 +97,9 @@ class AIService:
                     'classification': gemini_classification,
                     'requirements': gemini_requirements
                 },
+                natural_language_results=nl_analysis,
+                language_analysis=language_analysis,
+                translated_content=translated_content,
                 text_content=text_content
             )
             
@@ -367,7 +393,9 @@ class AIService:
         # For now, just log it
         self.logger.info(f"Training feedback for extraction {extraction.id}: {feedback}")
     
-    def _synthesize_ai_results(self, openai_results: Dict[str, Any], gemini_results: Dict[str, Any], text_content: str) -> Dict[str, Any]:
+    def _synthesize_ai_results(self, openai_results: Dict[str, Any], gemini_results: Dict[str, Any], 
+                              natural_language_results: Dict[str, Any], language_analysis: Dict[str, Any], 
+                              translated_content: str, text_content: str) -> Dict[str, Any]:
         """Synthesize results from both OpenAI GPT-5 and Gemini for superior analysis"""
         try:
             # Extract requirements from both systems
@@ -398,9 +426,15 @@ class AIService:
             
             overall_confidence = sum(confidence_scores) / len(confidence_scores) if confidence_scores else 0.8
             
-            # If both AI systems agree on key points, boost confidence
+            # Boost confidence with Natural Language analysis
+            nl_confidence = natural_language_results.get('confidence', 0)
+            if nl_confidence > 0:
+                confidence_scores.append(nl_confidence)
+                overall_confidence = sum(confidence_scores) / len(confidence_scores)
+            
+            # If all AI systems agree on key points, boost confidence significantly
             if self._check_ai_agreement(openai_results, gemini_results):
-                overall_confidence = min(0.98, overall_confidence * 1.1)  # Cap at 98%
+                overall_confidence = min(0.98, overall_confidence * 1.15)  # Cap at 98%
             
             return {
                 'confidence': overall_confidence,
@@ -411,15 +445,29 @@ class AIService:
                     'gemini_insights': {
                         'classification': gemini_results.get('classification', {}),
                         'advanced_analysis': True
+                    },
+                    'natural_language': {
+                        'sentiment': natural_language_results.get('sentiment', {}),
+                        'entities': natural_language_results.get('entities', {}),
+                        'key_phrases': natural_language_results.get('syntax', {}).get('key_phrases', []),
+                        'document_category': natural_language_results.get('classification', {}).get('primary_category', 'Unknown')
+                    },
+                    'language_profile': language_analysis,
+                    'multilingual_support': {
+                        'original_language': language_analysis.get('primary_language', 'unknown'),
+                        'translation_available': translated_content is not None,
+                        'translated_content': translated_content
                     }
                 },
                 'requirements': combined_requirements,
                 'metadata': {
                     'analyzed_at': datetime.utcnow().isoformat(),
-                    'models_used': ['gpt-5', 'gemini-2.0-flash-thinking-exp'],
+                    'models_used': ['gpt-5', 'gemini-2.0-flash-thinking-exp', 'google-natural-language'],
                     'text_length': len(text_content),
                     'dual_ai_analysis': True,
-                    'enhanced_intelligence': True
+                    'enhanced_intelligence': True,
+                    'multilingual_processing': True,
+                    'google_cloud_enhanced': True
                 }
             }
             
