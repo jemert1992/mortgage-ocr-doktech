@@ -246,8 +246,25 @@ class GoogleVisionService:
             urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
             
             session = requests.Session()
-            response = session.post(url, json=request_data, timeout=30, verify=True)
-            response.raise_for_status()
+            
+            # Retry logic for API calls with exponential backoff
+            max_retries = 3
+            for attempt in range(max_retries):
+                try:
+                    response = session.post(url, json=request_data, timeout=60, verify=True)
+                    response.raise_for_status()
+                    break
+                except (requests.exceptions.Timeout, requests.exceptions.ConnectionError) as e:
+                    if attempt < max_retries - 1:
+                        wait_time = (attempt + 1) * 2  # Progressive backoff: 2s, 4s, 6s
+                        self.logger.warning(f"Google Vision API timeout (attempt {attempt + 1}/{max_retries}), retrying in {wait_time}s...")
+                        import time
+                        time.sleep(wait_time)
+                        continue
+                    else:
+                        raise Exception(f"Google Vision API failed after {max_retries} attempts: {str(e)}")
+                except Exception as e:
+                    raise Exception(f"Google Vision API request failed: {str(e)}")
             
             result = response.json()
             
