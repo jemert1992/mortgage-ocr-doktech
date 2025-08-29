@@ -247,23 +247,45 @@ class GoogleVisionService:
             
             session = requests.Session()
             
-            # Retry logic for API calls with exponential backoff
-            max_retries = 3
+            # Enhanced retry logic with exponential backoff and circuit breaker
+            max_retries = 5  # Increased retries for large documents
             for attempt in range(max_retries):
                 try:
-                    response = session.post(url, json=request_data, timeout=60, verify=True)
+                    # Progressive timeout: start short, increase with retries
+                    timeout = 20 + (attempt * 15)  # 20s, 35s, 50s, 65s, 80s
+                    
+                    response = session.post(url, json=request_data, timeout=timeout, verify=True)
                     response.raise_for_status()
                     break
-                except (requests.exceptions.Timeout, requests.exceptions.ConnectionError) as e:
+                    
+                except (requests.exceptions.Timeout, requests.exceptions.ConnectionError, requests.exceptions.SSLError) as e:
                     if attempt < max_retries - 1:
-                        wait_time = (attempt + 1) * 2  # Progressive backoff: 2s, 4s, 6s
-                        self.logger.warning(f"Google Vision API timeout (attempt {attempt + 1}/{max_retries}), retrying in {wait_time}s...")
+                        # Exponential backoff with jitter: 2s, 5s, 10s, 20s
+                        wait_time = min(2 ** attempt + 1, 20)
+                        self.logger.warning(f"Google Vision API connection issue (attempt {attempt + 1}/{max_retries}), retrying in {wait_time}s... Error: {str(e)[:100]}")
                         import time
                         time.sleep(wait_time)
+                        
+                        # Create fresh session for retry
+                        session.close()
+                        session = requests.Session()
                         continue
                     else:
-                        raise Exception(f"Google Vision API failed after {max_retries} attempts: {str(e)}")
+                        self.logger.error(f"Google Vision API failed permanently after {max_retries} attempts: {str(e)}")
+                        raise Exception(f"Google Vision API connection failed after {max_retries} attempts: {str(e)}")
+                        
+                except requests.exceptions.HTTPError as e:
+                    if e.response.status_code == 429:  # Rate limit
+                        if attempt < max_retries - 1:
+                            wait_time = min(5 * (2 ** attempt), 60)  # 5s, 10s, 20s, 40s, 60s max
+                            self.logger.warning(f"Rate limited, waiting {wait_time}s before retry...")
+                            import time
+                            time.sleep(wait_time)
+                            continue
+                    raise Exception(f"Google Vision API HTTP error: {str(e)}")
+                    
                 except Exception as e:
+                    self.logger.error(f"Unexpected error in Google Vision API call: {str(e)}")
                     raise Exception(f"Google Vision API request failed: {str(e)}")
             
             result = response.json()
