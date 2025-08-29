@@ -59,7 +59,7 @@ class Document(db.Model):
     # Progress tracking
     progress_stage = db.Column(db.String(50), default='uploaded')  # uploaded, converting, ocr_processing, ai_analysis, complete
     progress_percentage = db.Column(db.Integer, default=0)
-    progress_message = db.Column(db.String(200))
+    progress_message = db.Column(db.Text)
     current_page = db.Column(db.Integer)
     total_pages = db.Column(db.Integer)
     
