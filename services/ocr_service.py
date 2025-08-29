@@ -88,8 +88,13 @@ class OCRService:
             results = []
             total_confidence = 0.0
             
-            # Intelligent batch processing for large documents
-            batch_size = 20 if total_pages > 100 else 50
+            # Smart engine selection based on document size
+            use_tesseract_first = total_pages > 100  # Use Tesseract first for large docs to avoid timeouts
+            if use_tesseract_first:
+                self.logger.info(f"Large document detected ({total_pages} pages). Using Tesseract-first approach to avoid timeouts.")
+            
+            # Intelligent batch processing
+            batch_size = 25 if total_pages > 100 else 50
             
             for batch_start in range(0, total_pages, batch_size):
                 batch_end = min(batch_start + batch_size, total_pages)
@@ -101,16 +106,17 @@ class OCRService:
                     
                     # Update progress
                     progress_percent = 20 + (page_num / total_pages) * 60
+                    engine_name = "Tesseract OCR" if use_tesseract_first else "Google Vision AI"
                     with app.app_context():
                         document.progress_stage = 'ocr_processing'
                         document.progress_percentage = int(progress_percent)
-                        document.progress_message = f'🔍 Processing page {page_num}/{total_pages}...'
+                        document.progress_message = f'🔍 Processing page {page_num}/{total_pages} with {engine_name}...'
                         document.current_page = page_num
                         db.session.commit()
                     
-                    # Process page with fallback
+                    # Process page with smart engine selection
                     try:
-                        page_result = self._process_single_page(image_path, page_num)
+                        page_result = self._process_single_page(image_path, page_num, use_tesseract_first)
                         results.append(page_result)
                         total_confidence += page_result.get('confidence', 0.0)
                         
@@ -127,13 +133,13 @@ class OCRService:
                             'error': str(page_error)
                         })
                     
-                    # Rate limiting
-                    if page_num % 5 == 0:
-                        time.sleep(0.5)
+                    # Minimal rate limiting for Tesseract, more for Google Vision
+                    if not use_tesseract_first and page_num % 5 == 0:
+                        time.sleep(0.3)  # Less delay when using Tesseract
                 
-                # Pause between batches for large documents
+                # Shorter pause for Tesseract-first approach
                 if batch_end < total_pages and total_pages > 50:
-                    pause_time = 2 if total_pages > 100 else 1
+                    pause_time = 1 if use_tesseract_first else 2
                     self.logger.info(f"Batch completed. Pausing {pause_time}s...")
                     time.sleep(pause_time)
             
@@ -159,25 +165,45 @@ class OCRService:
             except:
                 pass
     
-    def _process_single_page(self, image_path: str, page_num: int) -> Dict[str, Any]:
-        """Process single page with Google Vision and Tesseract fallback"""
-        try:
-            # Try Google Vision first
-            return self.google_vision.extract_text(image_path)
-        except Exception as e:
-            self.logger.warning(f"Google Vision failed for page {page_num}: {str(e)}")
-            # Fallback to Tesseract
+    def _process_single_page(self, image_path: str, page_num: int, use_tesseract_first: bool = False) -> Dict[str, Any]:
+        """Process single page with smart engine selection"""
+        
+        # For large documents or if specified, use Tesseract first to avoid timeouts
+        if use_tesseract_first:
             try:
                 return self._run_tesseract(image_path, page_num)
-            except Exception as fallback_error:
-                self.logger.error(f"Both engines failed for page {page_num}: {str(fallback_error)}")
-                return {
-                    'text': '',
-                    'confidence': 0.0,
-                    'page_number': page_num,
-                    'engine': 'fallback_failed',
-                    'error': f"Google Vision: {str(e)}; Tesseract: {str(fallback_error)}"
-                }
+            except Exception as e:
+                self.logger.warning(f"Tesseract failed for page {page_num}: {str(e)}")
+                # Fallback to Google Vision
+                try:
+                    return self.google_vision.extract_text(image_path)
+                except Exception as fallback_error:
+                    self.logger.error(f"Both engines failed for page {page_num}")
+                    return {
+                        'text': '',
+                        'confidence': 0.0,
+                        'page_number': page_num,
+                        'engine': 'both_failed',
+                        'error': f"Tesseract: {str(e)}; Google Vision: {str(fallback_error)}"
+                    }
+        else:
+            # Try Google Vision with quick timeout
+            try:
+                return self.google_vision.extract_text(image_path)
+            except Exception as e:
+                self.logger.warning(f"Google Vision failed for page {page_num}: {str(e)}")
+                # Quick fallback to Tesseract
+                try:
+                    return self._run_tesseract(image_path, page_num)
+                except Exception as fallback_error:
+                    self.logger.error(f"Both engines failed for page {page_num}")
+                    return {
+                        'text': '',
+                        'confidence': 0.0,
+                        'page_number': page_num,
+                        'engine': 'both_failed',
+                        'error': f"Google Vision: {str(e)}; Tesseract: {str(fallback_error)}"
+                    }
     
     def _run_tesseract(self, image_path: str, page_number: int) -> Dict[str, Any]:
         """Run Tesseract OCR as fallback"""

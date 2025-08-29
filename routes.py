@@ -44,6 +44,34 @@ def index():
                          validation_tasks=validation_tasks,
                          stats=stats)
 
+@app.route('/reset_stuck_documents', methods=['POST'])
+@login_required
+def reset_stuck_documents():
+    """Reset documents that are stuck in processing state"""
+    try:
+        # Find documents stuck in processing
+        stuck_docs = Document.query.filter(
+            Document.status == DocumentStatus.PROCESSING
+        ).all()
+        
+        reset_count = 0
+        for doc in stuck_docs:
+            doc.status = DocumentStatus.UPLOADED
+            doc.progress_stage = 'uploaded'
+            doc.progress_percentage = 0
+            doc.progress_message = 'Document reset and ready for processing'
+            doc.current_page = None
+            reset_count += 1
+        
+        db.session.commit()
+        
+        flash(f'Reset {reset_count} stuck documents successfully!', 'success')
+        return jsonify({'success': True, 'reset_count': reset_count})
+        
+    except Exception as e:
+        db.session.rollback()
+        return jsonify({'success': False, 'error': str(e)})
+
 @app.route('/upload', methods=['GET', 'POST'])
 @login_required
 def upload_document():
