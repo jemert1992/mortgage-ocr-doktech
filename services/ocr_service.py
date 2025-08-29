@@ -1,22 +1,25 @@
 import os
-import json
+import time
 import logging
-from typing import Dict, Any, List
 import pytesseract
+from typing import List, Dict, Any, Optional
 from PIL import Image
-from google.cloud import vision
-
-from services.google_vision_service import GoogleVisionService
 from services.pdf_service import PDFService
-from utils.helpers import get_file_extension
+from services.google_vision_service import GoogleVisionService
 from app import app, db
+from models import Document
+
+def get_file_extension(filename: str) -> str:
+    """Extract file extension from filename"""
+    return filename.split('.')[-1].lower() if '.' in filename else ''
 
 class OCRResult:
     def __init__(self):
         self.text = ""
         self.confidence = 0.0
         self.words = []
-        self.blocks = []
+        self.pages = []
+        self.engine = ""
         self.metadata = {}
 
 class OCRService:
@@ -32,27 +35,11 @@ class OCRService:
     def process_document(self, document) -> Dict[str, Any]:
         """Process document with dual OCR engines"""
         try:
-            # HANDOFF LOGGING: OCR SERVICE ENTRY POINT
-            self.logger.info(f"=== OCR SERVICE ENTRY POINT ===")
-            self.logger.info(f"Received document.id: {document.id}")
-            self.logger.info(f"Received document.file_path: '{document.file_path}'")
-            self.logger.info(f"Received document.filename: '{document.filename}'")
-            self.logger.info(f"File exists check: {os.path.exists(document.file_path) if document.file_path else 'No file_path'}")
-            
-            # Validate input integrity
-            if not document.file_path:
-                raise Exception("OCR Service received document with empty file_path")
-            if document.file_path.startswith('AIzaSy'):
-                raise Exception(f"CRITICAL: OCR Service received API key as file_path: {document.file_path[:20]}...")
-            
             file_ext = get_file_extension(document.filename).lower()
-            self.logger.info(f"File extension detected: {file_ext}")
             
             if file_ext == 'pdf':
-                self.logger.info(f"=== OCR SERVICE -> PDF PROCESSING HANDOFF ===")
                 return self._process_pdf(document)
             else:
-                self.logger.info(f"=== OCR SERVICE -> IMAGE PROCESSING HANDOFF ===")
                 return self._process_image(document)
                 
         except Exception as e:
@@ -60,24 +47,12 @@ class OCRService:
             raise
     
     def _process_pdf(self, document) -> Dict[str, Any]:
-        """Process PDF document with enhanced progress tracking and timeout protection"""
+        """Process PDF document with intelligent batch processing for large documents"""
         
-        # CRITICAL DEBUG: Check document file path integrity
-        self.logger.info(f"=== PDF PROCESSING DEBUG ===")
-        self.logger.info(f"Document ID: {document.id}")
-        self.logger.info(f"Document file_path: '{document.file_path}'")
-        self.logger.info(f"Document filename: '{document.filename}'")
-        self.logger.info(f"File exists check: {os.path.exists(document.file_path) if document.file_path else 'No file_path'}")
-        
-        # Validate file path is not an API key
-        if not document.file_path:
-            raise Exception("Document file_path is None or empty")
-        if document.file_path.startswith('AIzaSy'):
-            raise Exception(f"CRITICAL ERROR: Document file_path is API key: {document.file_path[:20]}...")
-        if not os.path.exists(document.file_path):
-            raise Exception(f"Document file not found at: {document.file_path}")
+        # Validate document file path
+        if not document.file_path or not os.path.exists(document.file_path):
+            raise Exception(f"Document file not found: {document.file_path}")
             
-        # Create temp directory for PDF images
         temp_dir = f"/tmp/pdf_{document.id}"
         os.makedirs(temp_dir, exist_ok=True)
         
@@ -89,19 +64,14 @@ class OCRService:
                 document.progress_message = 'Converting PDF to images...'
                 db.session.commit()
             
-            # Convert PDF to images using PDFService (optimized DPI for speed)
+            # Convert PDF to images
             image_paths = self.pdf_service.convert_pdf_to_images(document.file_path, temp_dir, dpi=200)
             
             if not image_paths:
                 raise Exception("Failed to convert PDF to images")
             
             total_pages = len(image_paths)
-            
-            # For very large documents, limit processing to first 50 pages to prevent timeout
-            if total_pages > 50:
-                self.logger.warning(f"Large document detected ({total_pages} pages). Processing first 50 pages to prevent timeout.")
-                image_paths = image_paths[:50]
-                total_pages = 50
+            self.logger.info(f"Processing complete document: {total_pages} pages")
             
             # Update document with total pages
             with app.app_context():
@@ -112,159 +82,122 @@ class OCRService:
             with app.app_context():
                 document.progress_stage = 'ocr_processing'
                 document.progress_percentage = 20
-                document.progress_message = f'Starting OCR analysis of {total_pages} pages using Google Vision...'
+                document.progress_message = f'Starting OCR analysis of {total_pages} pages...'
                 db.session.commit()
             
             results = []
             total_confidence = 0.0
             
-            # Process pages with detailed progress tracking
-            for page_num, image_path in enumerate(image_paths, 1):
-                # Update progress for current page with detailed info
-                progress_percent = 20 + (page_num / total_pages) * 60  # 20-80% for OCR
-                with app.app_context():
-                    document.progress_stage = 'ocr_processing'
-                    document.progress_percentage = int(progress_percent)
-                    document.progress_message = f'📄 Processing page {page_num} of {total_pages} with Google Vision...'
-                    document.current_page = page_num
-                    db.session.commit()
+            # Intelligent batch processing for large documents
+            batch_size = 20 if total_pages > 100 else 50
+            
+            for batch_start in range(0, total_pages, batch_size):
+                batch_end = min(batch_start + batch_size, total_pages)
+                self.logger.info(f"Processing batch {batch_start//batch_size + 1}: pages {batch_start + 1}-{batch_end}")
                 
-                self.logger.info(f"Processing page {page_num} of document {document.id}")
-                
-                try:
-                    page_result = self._process_single_image(image_path, page_num)
-                    results.append(page_result)
-                    total_confidence += page_result['confidence']
+                for i in range(batch_start, batch_end):
+                    page_num = i + 1
+                    image_path = image_paths[i]
                     
-                    # Update progress after successful page processing
+                    # Update progress
+                    progress_percent = 20 + (page_num / total_pages) * 60
                     with app.app_context():
                         document.progress_stage = 'ocr_processing'
                         document.progress_percentage = int(progress_percent)
-                        document.progress_message = f'✅ Page {page_num} complete! Confidence: {page_result["confidence"]:.1%}'
+                        document.progress_message = f'🔍 Processing page {page_num}/{total_pages}...'
                         document.current_page = page_num
                         db.session.commit()
                     
-                except Exception as page_error:
-                    self.logger.error(f"Error processing page {page_num}: {str(page_error)}")
-                    # Continue with other pages even if one fails
-                    results.append({
-                        'text': f'[Error processing page {page_num}: {str(page_error)}]',
-                        'confidence': 0.0,
-                        'page_number': page_num,
-                        'error': str(page_error)
-                    })
+                    # Process page with fallback
+                    try:
+                        page_result = self._process_single_page(image_path, page_num)
+                        results.append(page_result)
+                        total_confidence += page_result.get('confidence', 0.0)
+                        
+                        if page_num % 10 == 0:
+                            avg_confidence = total_confidence / page_num
+                            self.logger.info(f"Processed {page_num}/{total_pages} pages, avg confidence: {avg_confidence:.2f}")
                     
-                    # Update progress to show error but continue
-                    with app.app_context():
-                        document.progress_stage = 'ocr_processing'
-                        document.progress_percentage = int(progress_percent)
-                        document.progress_message = f'❌ Error on page {page_num}, continuing with next page...'
-                        document.current_page = page_num
-                        db.session.commit()
+                    except Exception as page_error:
+                        self.logger.warning(f"Page {page_num} processing failed: {str(page_error)}")
+                        results.append({
+                            'text': '',
+                            'confidence': 0.0,
+                            'page_number': page_num,
+                            'error': str(page_error)
+                        })
+                    
+                    # Rate limiting
+                    if page_num % 5 == 0:
+                        time.sleep(0.5)
                 
-                # Small delay to prevent resource exhaustion
-                import time
-                time.sleep(0.05)
+                # Pause between batches for large documents
+                if batch_end < total_pages and total_pages > 50:
+                    pause_time = 2 if total_pages > 100 else 1
+                    self.logger.info(f"Batch completed. Pausing {pause_time}s...")
+                    time.sleep(pause_time)
             
             # Combine results
             successful_results = [r for r in results if 'error' not in r]
             combined_text = "\n\n--- PAGE BREAK ---\n\n".join([r['text'] for r in successful_results])
             avg_confidence = total_confidence / len(successful_results) if successful_results else 0.0
             
-            # Final OCR progress update
-            with app.app_context():
-                document.progress_stage = 'ocr_processing'
-                document.progress_percentage = 80
-                document.progress_message = f'🎯 OCR completed! {len(successful_results)}/{total_pages} pages successful. Average confidence: {avg_confidence:.1%}'
-                db.session.commit()
-            
             return {
                 'text': combined_text,
                 'confidence': avg_confidence,
                 'pages': results,
-                'page_count': len(results),
+                'total_pages': total_pages,
                 'successful_pages': len(successful_results),
-                'method': 'google_vision_optimized',
-                'engines_used': ['google_vision']
+                'engine': 'hybrid_dual_ai'
             }
             
         finally:
-            # Clean up temporary files
-            if os.path.exists(temp_dir):
+            # Cleanup temp directory
+            try:
                 import shutil
                 shutil.rmtree(temp_dir, ignore_errors=True)
+            except:
+                pass
     
-    def _process_image(self, document) -> Dict[str, Any]:
-        """Process image document"""
-        return self._process_single_image(document.file_path, 1)
-    
-    def _process_single_image(self, image_path: str, page_number: int = 1) -> Dict[str, Any]:
-        """Process single image with Google Vision (Tesseract temporarily disabled due to timeouts)"""
-        
-        # Use only Google Vision for now to avoid Tesseract timeout issues
-        google_result = self._run_google_vision(image_path, page_number)
-        
-        # Create a mock tesseract result for compatibility
-        tesseract_result = {
-            'text': '',
-            'confidence': 0.0,
-            'method': 'tesseract_disabled',
-            'words': [],
-            'blocks': []
-        }
-        
-        return {
-            'text': google_result['text'],
-            'confidence': google_result['confidence'],
-            'page_number': page_number,
-            'chosen_engine': 'google_vision',
-            'tesseract_result': tesseract_result,
-            'google_result': google_result,
-            'words': google_result.get('words', []),
-            'blocks': google_result.get('blocks', [])
-        }
+    def _process_single_page(self, image_path: str, page_num: int) -> Dict[str, Any]:
+        """Process single page with Google Vision and Tesseract fallback"""
+        try:
+            # Try Google Vision first
+            return self.google_vision.extract_text(image_path)
+        except Exception as e:
+            self.logger.warning(f"Google Vision failed for page {page_num}: {str(e)}")
+            # Fallback to Tesseract
+            try:
+                return self._run_tesseract(image_path, page_num)
+            except Exception as fallback_error:
+                self.logger.error(f"Both engines failed for page {page_num}: {str(fallback_error)}")
+                return {
+                    'text': '',
+                    'confidence': 0.0,
+                    'page_number': page_num,
+                    'engine': 'fallback_failed',
+                    'error': f"Google Vision: {str(e)}; Tesseract: {str(fallback_error)}"
+                }
     
     def _run_tesseract(self, image_path: str, page_number: int) -> Dict[str, Any]:
-        """Run Tesseract OCR"""
+        """Run Tesseract OCR as fallback"""
         try:
-            # Configure Tesseract
-            config = "--oem 1 --psm 3"
+            image = Image.open(image_path)
             
-            # Extract text with confidence data
-            data = pytesseract.image_to_data(
-                Image.open(image_path), 
-                config=config, 
-                output_type=pytesseract.Output.DICT
-            )
-            
-            # Extract text
-            text = pytesseract.image_to_string(Image.open(image_path), config=config)
+            # Get text and confidence data
+            data = pytesseract.image_to_data(image, output_type=pytesseract.Output.DICT)
+            text = pytesseract.image_to_string(image)
             
             # Calculate confidence
             confidences = [int(conf) for conf in data['conf'] if int(conf) > 0]
-            avg_confidence = sum(confidences) / len(confidences) if confidences else 0
-            confidence = avg_confidence / 100.0  # Convert to 0-1 scale
-            
-            # Extract word-level data
-            words = []
-            for i in range(len(data['text'])):
-                if data['conf'][i] > 0:
-                    words.append({
-                        'text': data['text'][i],
-                        'confidence': data['conf'][i] / 100.0,
-                        'bbox': {
-                            'x': data['left'][i],
-                            'y': data['top'][i],
-                            'width': data['width'][i],
-                            'height': data['height'][i]
-                        }
-                    })
+            avg_confidence = sum(confidences) / len(confidences) / 100.0 if confidences else 0.0
             
             return {
                 'text': text.strip(),
-                'confidence': confidence,
-                'words': words,
-                'engine': 'tesseract'
+                'confidence': avg_confidence,
+                'page_number': page_number,
+                'engine': 'tesseract',
+                'words': len(text.split()) if text else 0
             }
             
         except Exception as e:
@@ -272,122 +205,22 @@ class OCRService:
             return {
                 'text': '',
                 'confidence': 0.0,
-                'words': [],
+                'page_number': page_number,
                 'engine': 'tesseract',
                 'error': str(e)
             }
     
-    def _run_google_vision(self, image_path: str, page_number: int) -> Dict[str, Any]:
-        """Run Google Vision OCR with fallback to Tesseract"""
+    def _process_image(self, document) -> Dict[str, Any]:
+        """Process single image document"""
         try:
-            # Debug logging to trace the issue
-            self.logger.info(f"OCR Service calling Google Vision with image_path: {image_path}")
-            
-            # Validate image path before calling Google Vision
-            if not image_path or not os.path.exists(image_path):
-                raise Exception(f"Invalid or missing image path: {image_path}")
-            
-            # Try Google Vision with timeout
-            result = self.google_vision.extract_text(image_path)
-            return result
-            
+            result = self._process_single_page(document.file_path, 1)
+            return {
+                'text': result['text'],
+                'confidence': result['confidence'],
+                'pages': [result],
+                'total_pages': 1,
+                'engine': result['engine']
+            }
         except Exception as e:
-            self.logger.warning(f"Google Vision failed for page {page_number}: {str(e)}")
-            self.logger.info(f"Falling back to Tesseract OCR for page {page_number}")
-            
-            # Fallback to Tesseract OCR
-            try:
-                return self._run_tesseract(image_path, page_number)
-            except Exception as fallback_error:
-                self.logger.error(f"Both Google Vision and Tesseract failed for page {page_number}: {str(fallback_error)}")
-                return {
-                    'text': '',
-                    'confidence': 0.0,
-                    'words': [],
-                    'engine': 'fallback_failed',
-                    'error': f"Google Vision: {str(e)}; Tesseract: {str(fallback_error)}"
-                }
-    
-    def _create_hybrid_result(self, tesseract_result: Dict, google_result: Dict) -> Dict[str, Any]:
-        """Create hybrid result combining both OCR engines"""
-        
-        # Simple hybrid approach: use the result with higher confidence per word
-        # More sophisticated approaches could use NLP to determine best combination
-        
-        tesseract_words = tesseract_result.get('words', [])
-        google_words = google_result.get('words', [])
-        
-        # If one engine failed, use the other
-        if not tesseract_words:
-            return google_result
-        if not google_words:
-            return tesseract_result
-        
-        # For now, simple fallback: use text from higher confidence engine
-        if google_result['confidence'] >= tesseract_result['confidence']:
-            base_result = google_result
-            fallback_text = tesseract_result['text']
-        else:
-            base_result = tesseract_result
-            fallback_text = google_result['text']
-        
-        # Calculate hybrid confidence
-        hybrid_confidence = (tesseract_result['confidence'] + google_result['confidence']) / 2
-        
-        return {
-            'text': base_result['text'],
-            'confidence': hybrid_confidence,
-            'words': base_result['words'],
-            'engine': 'hybrid',
-            'fallback_text': fallback_text
-        }
-    
-    def validate_ocr_result(self, result: Dict[str, Any]) -> bool:
-        """Validate OCR result quality"""
-        if not result.get('text'):
-            return False
-        
-        if result.get('confidence', 0) < 0.3:
-            return False
-        
-        # Check for minimum text length
-        if len(result['text'].strip()) < 10:
-            return False
-        
-        # Check for reasonable character distribution
-        text = result['text']
-        if len([c for c in text if c.isalnum()]) / len(text) < 0.3:
-            return False
-        
-        return True
-    
-    def enhance_image_for_ocr(self, image_path: str) -> str:
-        """Enhance image quality for better OCR results"""
-        try:
-            from PIL import ImageEnhance, ImageFilter
-            
-            image = Image.open(image_path)
-            
-            # Convert to grayscale
-            image = image.convert('L')
-            
-            # Enhance contrast
-            enhancer = ImageEnhance.Contrast(image)
-            image = enhancer.enhance(1.5)
-            
-            # Enhance sharpness
-            enhancer = ImageEnhance.Sharpness(image)
-            image = enhancer.enhance(2.0)
-            
-            # Apply slight blur to reduce noise
-            image = image.filter(ImageFilter.MedianFilter(size=3))
-            
-            # Save enhanced image
-            enhanced_path = image_path.replace('.', '_enhanced.')
-            image.save(enhanced_path)
-            
-            return enhanced_path
-            
-        except Exception as e:
-            self.logger.warning(f"Image enhancement failed: {str(e)}")
-            return image_path  # Return original if enhancement fails
+            self.logger.error(f"Image processing failed: {str(e)}")
+            raise
