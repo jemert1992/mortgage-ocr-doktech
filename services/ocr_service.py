@@ -242,9 +242,16 @@ class OCRService:
     def _run_google_vision(self, image_path: str, page_number: int) -> Dict[str, Any]:
         """Run Google Vision OCR"""
         try:
+            # Debug logging to trace the issue
+            self.logger.info(f"OCR Service calling Google Vision with image_path: {image_path}")
+            
+            # Validate image path before calling Google Vision
+            if not image_path or not os.path.exists(image_path):
+                raise Exception(f"Invalid or missing image path: {image_path}")
+            
             return self.google_vision.extract_text(image_path)
         except Exception as e:
-            self.logger.error(f"Google Vision OCR failed: {str(e)}")
+            self.logger.error(f"Google Vision OCR failed for path '{image_path}': {str(e)}")
             return {
                 'text': '',
                 'confidence': 0.0,

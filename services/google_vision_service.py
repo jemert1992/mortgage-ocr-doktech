@@ -209,6 +209,16 @@ class GoogleVisionService:
     def _extract_text_with_api_key(self, image_path: str) -> Dict[str, Any]:
         """Extract text using Google Vision REST API with API key"""
         try:
+            # Debug logging to catch API key confusion
+            self.logger.info(f"Processing image at path: {image_path}")
+            
+            # Validate that image_path is actually a file path, not an API key
+            if not image_path or image_path.startswith('AIzaSy') or len(image_path.split('/')) < 2:
+                raise Exception(f"Invalid image path detected: {image_path[:50]}... - appears to be API key or invalid path")
+            
+            if not os.path.exists(image_path):
+                raise Exception(f"Image file not found at path: {image_path}")
+            
             # Read and encode image
             with open(image_path, 'rb') as image_file:
                 content = image_file.read()
