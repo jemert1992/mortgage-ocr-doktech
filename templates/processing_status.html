@@ -345,27 +345,27 @@ function updateProcessingStatus() {
         });
 }
 
-function updateUI(document) {
+function updateUI(docData) {
     // Update progress bar
     const progressBar = document.getElementById('progressBar');
     const progressPercentage = document.getElementById('progressPercentage');
-    const percentage = document.progress_percentage || 0;
+    const percentage = docData.progress_percentage || 0;
     
     progressBar.style.width = percentage + '%';
     progressPercentage.textContent = percentage + '%';
     
     // Update stage indicators
-    updateStageIndicators(document.progress_stage);
+    updateStageIndicators(docData.progress_stage);
     
     // Update statistics
-    document.getElementById('currentPage').textContent = document.current_page || 0;
-    document.getElementById('totalPages').textContent = document.total_pages || '?';
+    document.getElementById('currentPage').textContent = docData.current_page || 0;
+    document.getElementById('totalPages').textContent = docData.total_pages || '?';
     
     // Update processing message
-    document.getElementById('statusMessage').textContent = document.progress_message || 'Processing...';
+    document.getElementById('statusMessage').textContent = docData.progress_message || 'Processing...';
     
     // Update time elapsed and ETA
-    updateTimers(document);
+    updateTimers(docData);
 }
 
 function updateStageIndicators(currentStage) {
@@ -386,15 +386,15 @@ function updateStageIndicators(currentStage) {
     });
 }
 
-function updateTimers(document) {
+function updateTimers(docData) {
     const now = new Date();
     const elapsed = Math.floor((now - startTime) / 1000);
     const elapsedDisplay = formatTime(elapsed);
     document.getElementById('processingTime').textContent = elapsedDisplay;
     
     // Calculate ETA based on progress
-    if (document.progress_percentage > 0) {
-        const totalEstimated = (elapsed / document.progress_percentage) * 100;
+    if (docData.progress_percentage > 0) {
+        const totalEstimated = (elapsed / docData.progress_percentage) * 100;
         const remaining = Math.max(0, totalEstimated - elapsed);
         document.getElementById('estimatedTime').textContent = formatTime(remaining);
     }
