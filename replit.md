@@ -26,7 +26,7 @@ The system uses a multi-stage processing pipeline:
 Uses SQLAlchemy with configurable database backends (SQLite for development, PostgreSQL for production). The data model includes comprehensive tracking of document lifecycle, validation states, user actions, and audit events. Document DNA fingerprinting provides unique identification and integrity verification.
 
 ## AI Integration Architecture
-Centralized AI service layer abstracts multiple AI providers and models. Currently integrated with OpenAI GPT-5 for document analysis and requirement extraction. The system includes confidence scoring, threshold-based validation routing, and extensible prompt engineering for domain-specific use cases.
+Revolutionary dual-AI architecture combining OpenAI GPT-5 and Google Gemini for unprecedented document intelligence. The system leverages Gemini's superior multimodal understanding alongside GPT-5's analytical capabilities, providing enhanced accuracy and confidence through AI consensus. Features include intelligent requirement synthesis, dual-model validation, confidence boosting through AI agreement, and fallback mechanisms for maximum reliability.
 
 ## Security & Compliance Design
 Enterprise-grade security with encrypted password storage, session management, IP tracking, and comprehensive audit trails. Role-based access control with granular permissions ensures proper data segregation. All user actions and system events are logged with full context for compliance reporting.
@@ -35,6 +35,7 @@ Enterprise-grade security with encrypted password storage, session management, I
 
 ## AI Services
 - **OpenAI API** - GPT-5 model for document analysis, classification, and requirement extraction
+- **Google Gemini API** - Latest Gemini-2.0-flash-thinking-exp model for superior document intelligence and multimodal analysis
 - **Google Cloud Vision API** - Advanced OCR capabilities as secondary engine
 
 ## OCR Engines

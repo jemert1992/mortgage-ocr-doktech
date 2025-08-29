@@ -20,4 +20,5 @@ dependencies = [
     "sqlalchemy>=2.0.43",
     "pdf2image>=1.17.0",
     "python-magic>=0.4.27",
+    "google-genai>=1.32.0",
 ]

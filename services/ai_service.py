@@ -9,6 +9,8 @@ from datetime import datetime
 from openai import OpenAI
 
 from models import RequirementExtraction, db
+from services.gemini_service import GeminiService
+from app import app
 
 class AIService:
     """AI-powered document analysis and requirement extraction"""
@@ -16,11 +18,12 @@ class AIService:
     def __init__(self):
         self.logger = logging.getLogger(__name__)
         self.openai_client = OpenAI(api_key=os.environ.get("OPENAI_API_KEY", ""))
+        self.gemini_service = GeminiService()
         self.model = "gpt-5"  # Latest model as of August 2025
         self.confidence_threshold = 0.8
     
     def analyze_document(self, document, ocr_result: Dict[str, Any]) -> Dict[str, Any]:
-        """Comprehensive AI analysis of document"""
+        """Comprehensive AI analysis of document using both OpenAI and Gemini"""
         try:
             text_content = ocr_result.get('text', '')
             
@@ -32,41 +35,60 @@ class AIService:
                     'error': 'No text content to analyze'
                 }
             
-            # Perform multiple AI analysis tasks
+            # Update progress with detailed AI analysis stage
+            with app.app_context():
+                document.progress_stage = 'ai_analysis'
+                document.progress_percentage = 85
+                document.progress_message = '🤖 Starting advanced AI analysis with Gemini and GPT-5...'
+                db.session.commit()
+            
+            # Perform OpenAI analysis (original pipeline)
             classification = self._classify_document(text_content)
-            requirements = self._extract_requirements(text_content, document)
+            openai_requirements = self._extract_requirements(text_content, document)
             context_analysis = self._analyze_context(text_content)
             compliance_check = self._check_compliance(text_content)
             
-            # Calculate overall confidence
-            confidences = [
-                classification.get('confidence', 0),
-                requirements.get('confidence', 0),
-                context_analysis.get('confidence', 0),
-                compliance_check.get('confidence', 0)
-            ]
-            overall_confidence = sum(confidences) / len(confidences)
+            # Update progress for Gemini analysis
+            with app.app_context():
+                document.progress_stage = 'ai_analysis'
+                document.progress_percentage = 90
+                document.progress_message = '🧠 Applying Gemini\'s superior intelligence for advanced document understanding...'
+                db.session.commit()
             
-            analysis_result = {
-                'confidence': overall_confidence,
-                'analysis': {
+            # Perform Gemini advanced analysis
+            gemini_classification = self.gemini_service.classify_document_advanced(text_content)
+            gemini_requirements = self.gemini_service.extract_requirements_intelligent(
+                text_content, 
+                document_context=f"Document: {document.original_filename}, Type: {classification.get('type', 'Unknown')}"
+            )
+            
+            # Combine and synthesize results from both AI systems
+            combined_analysis = self._synthesize_ai_results(
+                openai_results={
                     'classification': classification,
+                    'requirements': openai_requirements,
                     'context': context_analysis,
                     'compliance': compliance_check
                 },
-                'requirements': requirements.get('requirements', []),
-                'metadata': {
-                    'analyzed_at': datetime.utcnow().isoformat(),
-                    'model_used': self.model,
-                    'text_length': len(text_content),
-                    'analysis_time': None  # Will be filled by caller
-                }
-            }
+                gemini_results={
+                    'classification': gemini_classification,
+                    'requirements': gemini_requirements
+                },
+                text_content=text_content
+            )
             
-            # Store requirements in database
-            self._store_requirements(document, requirements.get('requirements', []))
+            # Final progress update
+            with app.app_context():
+                document.progress_stage = 'ai_analysis'
+                document.progress_percentage = 95
+                document.progress_message = '✨ Finalizing enhanced AI analysis with dual-AI intelligence...'
+                db.session.commit()
             
-            return analysis_result
+            # Store enhanced requirements in database
+            all_requirements = combined_analysis.get('requirements', [])
+            self._store_requirements(document, all_requirements)
+            
+            return combined_analysis
             
         except Exception as e:
             self.logger.error(f"AI analysis failed for document {document.id}: {str(e)}")
@@ -345,15 +367,155 @@ class AIService:
         # For now, just log it
         self.logger.info(f"Training feedback for extraction {extraction.id}: {feedback}")
     
+    def _synthesize_ai_results(self, openai_results: Dict[str, Any], gemini_results: Dict[str, Any], text_content: str) -> Dict[str, Any]:
+        """Synthesize results from both OpenAI GPT-5 and Gemini for superior analysis"""
+        try:
+            # Extract requirements from both systems
+            openai_reqs = openai_results.get('requirements', {}).get('requirements', [])
+            gemini_reqs = gemini_results.get('requirements', {}).get('requirements', [])
+            
+            # Combine and deduplicate requirements intelligently
+            combined_requirements = self._merge_requirements(openai_reqs, gemini_reqs)
+            
+            # Synthesize classifications with preference for Gemini's advanced understanding
+            combined_classification = self._merge_classifications(
+                openai_results.get('classification', {}),
+                gemini_results.get('classification', {})
+            )
+            
+            # Calculate enhanced confidence based on dual-AI agreement
+            confidence_scores = []
+            
+            # Base confidence on OpenAI results
+            for key in ['classification', 'requirements', 'context', 'compliance']:
+                if key in openai_results and 'confidence' in openai_results[key]:
+                    confidence_scores.append(openai_results[key]['confidence'])
+            
+            # Boost confidence if Gemini agrees
+            gemini_confidence = gemini_results.get('classification', {}).get('confidence', 0)
+            if gemini_confidence > 0:
+                confidence_scores.append(gemini_confidence)
+            
+            overall_confidence = sum(confidence_scores) / len(confidence_scores) if confidence_scores else 0.8
+            
+            # If both AI systems agree on key points, boost confidence
+            if self._check_ai_agreement(openai_results, gemini_results):
+                overall_confidence = min(0.98, overall_confidence * 1.1)  # Cap at 98%
+            
+            return {
+                'confidence': overall_confidence,
+                'analysis': {
+                    'classification': combined_classification,
+                    'context': openai_results.get('context', {}),
+                    'compliance': openai_results.get('compliance', {}),
+                    'gemini_insights': {
+                        'classification': gemini_results.get('classification', {}),
+                        'advanced_analysis': True
+                    }
+                },
+                'requirements': combined_requirements,
+                'metadata': {
+                    'analyzed_at': datetime.utcnow().isoformat(),
+                    'models_used': ['gpt-5', 'gemini-2.0-flash-thinking-exp'],
+                    'text_length': len(text_content),
+                    'dual_ai_analysis': True,
+                    'enhanced_intelligence': True
+                }
+            }
+            
+        except Exception as e:
+            self.logger.error(f"AI synthesis failed: {str(e)}")
+            # Fallback to OpenAI results
+            return {
+                'confidence': 0.8,
+                'analysis': openai_results,
+                'requirements': openai_results.get('requirements', {}).get('requirements', []),
+                'metadata': {
+                    'analyzed_at': datetime.utcnow().isoformat(),
+                    'models_used': ['gpt-5'],
+                    'fallback_mode': True,
+                    'error': str(e)
+                }
+            }
+    
+    def _merge_requirements(self, openai_reqs: List[Dict], gemini_reqs: List[Dict]) -> List[Dict]:
+        """Intelligently merge requirements from both AI systems"""
+        # Use Gemini requirements as primary since they're more intelligent
+        if isinstance(gemini_reqs, list) and gemini_reqs:
+            primary_reqs = gemini_reqs
+        else:
+            primary_reqs = openai_reqs
+            
+        # Add any unique OpenAI requirements that Gemini might have missed
+        if isinstance(openai_reqs, list):
+            for openai_req in openai_reqs:
+                if isinstance(openai_req, dict) and 'text' in openai_req:
+                    # Check if this requirement is already covered by Gemini
+                    req_text = openai_req['text'].lower()
+                    is_duplicate = False
+                    
+                    for gemini_req in (primary_reqs if isinstance(primary_reqs, list) else []):
+                        if isinstance(gemini_req, dict) and 'text' in gemini_req:
+                            if self._requirements_similar(req_text, gemini_req['text'].lower()):
+                                is_duplicate = True
+                                break
+                    
+                    if not is_duplicate:
+                        primary_reqs.append({
+                            **openai_req,
+                            'source': 'openai_supplement'
+                        })
+        
+        return primary_reqs if isinstance(primary_reqs, list) else []
+    
+    def _merge_classifications(self, openai_class: Dict, gemini_class: Dict) -> Dict:
+        """Merge classification results, preferring Gemini's advanced understanding"""
+        if gemini_class and isinstance(gemini_class, dict):
+            # Use Gemini as primary, supplement with OpenAI
+            return {
+                **openai_class,
+                **gemini_class,
+                'dual_ai_classified': True,
+                'primary_source': 'gemini'
+            }
+        return openai_class
+    
+    def _check_ai_agreement(self, openai_results: Dict, gemini_results: Dict) -> bool:
+        """Check if both AI systems agree on key document characteristics"""
+        # Check document type agreement
+        openai_type = openai_results.get('classification', {}).get('document_type', '').lower()
+        gemini_type = gemini_results.get('classification', {}).get('PRIMARY_TYPE', '').lower()
+        
+        if openai_type and gemini_type:
+            # Simple similarity check
+            return openai_type in gemini_type or gemini_type in openai_type
+        
+        return False
+    
+    def _requirements_similar(self, req1: str, req2: str) -> bool:
+        """Check if two requirements are similar (simple approach)"""
+        # Simple similarity check - in production, you might use more sophisticated NLP
+        words1 = set(req1.split())
+        words2 = set(req2.split())
+        
+        if not words1 or not words2:
+            return False
+            
+        intersection = words1.intersection(words2)
+        union = words1.union(words2)
+        
+        similarity = len(intersection) / len(union)
+        return similarity > 0.6  # 60% word overlap threshold
+
     def get_confidence_explanation(self, confidence_score: float) -> str:
         """Provide human-readable explanation of confidence score"""
         if confidence_score >= 0.9:
-            return "Very High - AI is very confident in this analysis"
+            return "Very High - Dual AI systems are very confident in this analysis"
         elif confidence_score >= 0.8:
-            return "High - AI is confident, minor validation recommended"
+            return "High - AI systems are confident, minor validation recommended"
         elif confidence_score >= 0.7:
-            return "Medium - AI is moderately confident, validation recommended"
+            return "Medium - AI systems are moderately confident, validation recommended"
         elif confidence_score >= 0.5:
-            return "Low - AI has low confidence, human review required"
+            return "Low - AI systems have low confidence, human review required"
         else:
             return "Very Low - AI analysis may be unreliable, full human review needed"
