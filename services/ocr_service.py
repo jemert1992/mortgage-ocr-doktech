@@ -32,11 +32,27 @@ class OCRService:
     def process_document(self, document) -> Dict[str, Any]:
         """Process document with dual OCR engines"""
         try:
+            # HANDOFF LOGGING: OCR SERVICE ENTRY POINT
+            self.logger.info(f"=== OCR SERVICE ENTRY POINT ===")
+            self.logger.info(f"Received document.id: {document.id}")
+            self.logger.info(f"Received document.file_path: '{document.file_path}'")
+            self.logger.info(f"Received document.filename: '{document.filename}'")
+            self.logger.info(f"File exists check: {os.path.exists(document.file_path) if document.file_path else 'No file_path'}")
+            
+            # Validate input integrity
+            if not document.file_path:
+                raise Exception("OCR Service received document with empty file_path")
+            if document.file_path.startswith('AIzaSy'):
+                raise Exception(f"CRITICAL: OCR Service received API key as file_path: {document.file_path[:20]}...")
+            
             file_ext = get_file_extension(document.filename).lower()
+            self.logger.info(f"File extension detected: {file_ext}")
             
             if file_ext == 'pdf':
+                self.logger.info(f"=== OCR SERVICE -> PDF PROCESSING HANDOFF ===")
                 return self._process_pdf(document)
             else:
+                self.logger.info(f"=== OCR SERVICE -> IMAGE PROCESSING HANDOFF ===")
                 return self._process_image(document)
                 
         except Exception as e:
@@ -45,6 +61,22 @@ class OCRService:
     
     def _process_pdf(self, document) -> Dict[str, Any]:
         """Process PDF document with enhanced progress tracking and timeout protection"""
+        
+        # CRITICAL DEBUG: Check document file path integrity
+        self.logger.info(f"=== PDF PROCESSING DEBUG ===")
+        self.logger.info(f"Document ID: {document.id}")
+        self.logger.info(f"Document file_path: '{document.file_path}'")
+        self.logger.info(f"Document filename: '{document.filename}'")
+        self.logger.info(f"File exists check: {os.path.exists(document.file_path) if document.file_path else 'No file_path'}")
+        
+        # Validate file path is not an API key
+        if not document.file_path:
+            raise Exception("Document file_path is None or empty")
+        if document.file_path.startswith('AIzaSy'):
+            raise Exception(f"CRITICAL ERROR: Document file_path is API key: {document.file_path[:20]}...")
+        if not os.path.exists(document.file_path):
+            raise Exception(f"Document file not found at: {document.file_path}")
+            
         # Create temp directory for PDF images
         temp_dir = f"/tmp/pdf_{document.id}"
         os.makedirs(temp_dir, exist_ok=True)

@@ -126,6 +126,18 @@ def process_document(doc_id):
         
         # OCR Processing
         app.logger.info(f"Starting OCR for document {doc_id}")
+        
+        # HANDOFF LOGGING: MAIN APP -> OCR SERVICE
+        app.logger.info(f"=== MAIN APP -> OCR SERVICE HANDOFF ===")
+        app.logger.info(f"Passing document.id: {document.id}")
+        app.logger.info(f"Passing document.file_path: '{document.file_path}'")
+        app.logger.info(f"Passing document.filename: '{document.filename}'")
+        app.logger.info(f"File exists check: {os.path.exists(document.file_path)}")
+        
+        if document.file_path.startswith('AIzaSy'):
+            app.logger.error(f"CRITICAL: Main app is passing API key as file_path: {document.file_path[:20]}...")
+            raise Exception("Main app has corrupted document.file_path with API key")
+        
         ocr_result = ocr_service.process_document(document)
         document.ocr_confidence = ocr_result.get('confidence', 0.0)
         document.status = DocumentStatus.OCR_COMPLETE
@@ -133,6 +145,17 @@ def process_document(doc_id):
         
         # AI Analysis
         app.logger.info(f"Starting AI analysis for document {doc_id}")
+        
+        # HANDOFF LOGGING: MAIN APP -> AI SERVICE  
+        app.logger.info(f"=== MAIN APP -> AI SERVICE HANDOFF ===")
+        app.logger.info(f"Passing document.id: {document.id}")
+        app.logger.info(f"Passing document.file_path: '{document.file_path}'")
+        app.logger.info(f"OCR result keys: {list(ocr_result.keys()) if ocr_result else 'None'}")
+        
+        if document.file_path.startswith('AIzaSy'):
+            app.logger.error(f"CRITICAL: Main app is passing API key as file_path to AI Service: {document.file_path[:20]}...")
+            raise Exception("Main app has corrupted document.file_path with API key before AI analysis")
+        
         ai_result = ai_service.analyze_document(document, ocr_result)
         document.ai_confidence = ai_result.get('confidence', 0.0)
         document.status = DocumentStatus.AI_ANALYZED

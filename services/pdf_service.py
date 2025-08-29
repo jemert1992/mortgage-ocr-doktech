@@ -56,6 +56,20 @@ class PDFService:
     def convert_pdf_to_images(self, pdf_path: str, output_dir: str, dpi: int = 200) -> List[str]:
         """Convert PDF pages to images for OCR processing (optimized for speed)"""
         try:
+            # HANDOFF LOGGING: PDF SERVICE ENTRY POINT
+            self.logger.info(f"=== PDF SERVICE ENTRY POINT ===")
+            self.logger.info(f"Received pdf_path: '{pdf_path}'")
+            self.logger.info(f"Output directory: '{output_dir}'")
+            self.logger.info(f"DPI setting: {dpi}")
+            self.logger.info(f"File exists check: {os.path.exists(pdf_path) if pdf_path else 'No pdf_path'}")
+            
+            # Validate PDF path integrity
+            if not pdf_path:
+                raise Exception("PDF Service received empty pdf_path")
+            if pdf_path.startswith('AIzaSy'):
+                raise Exception(f"CRITICAL: PDF Service received API key as pdf_path: {pdf_path[:20]}...")
+            if not os.path.exists(pdf_path):
+                raise Exception(f"PDF file not found: {pdf_path}")
             doc = fitz.open(pdf_path)
             image_paths = []
             

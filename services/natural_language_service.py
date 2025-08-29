@@ -1,48 +1,63 @@
 import os
+import json
 import logging
+import requests
 from typing import Dict, List, Any
-from google.cloud import language_v1
 
 class NaturalLanguageService:
     """Google Cloud Natural Language API service for advanced text analysis"""
     
     def __init__(self):
         self.logger = logging.getLogger(__name__)
-        self.client = language_v1.LanguageServiceClient()
         self.api_key = os.environ.get('GOOGLE_CLOUD_API_KEY')
+        self.base_url = "https://language.googleapis.com/v1"
         
         if not self.api_key:
             self.logger.error("GOOGLE_CLOUD_API_KEY not found in environment")
+            raise Exception("GOOGLE_CLOUD_API_KEY is required for Natural Language service")
         
-        # Configure the client with API key
-        if self.api_key:
-            self.client._transport._credentials = None
-            self.client._transport._host = f"language.googleapis.com?key={self.api_key}"
+        self.logger.info("Natural Language service initialized with REST API")
     
     def analyze_sentiment(self, text: str) -> Dict[str, Any]:
         """Analyze sentiment of document text"""
         try:
-            document = language_v1.Document(
-                content=text,
-                type_=language_v1.Document.Type.PLAIN_TEXT
+            # Prepare request payload
+            payload = {
+                "document": {
+                    "content": text[:10000],  # Limit content size
+                    "type": "PLAIN_TEXT"
+                },
+                "encodingType": "UTF8"
+            }
+            
+            # Make REST API call
+            response = requests.post(
+                f"{self.base_url}/documents:analyzeSentiment",
+                params={"key": self.api_key},
+                headers={"Content-Type": "application/json"},
+                json=payload,
+                timeout=30
             )
             
-            response = self.client.analyze_sentiment(
-                request={"document": document}
-            )
+            if response.status_code != 200:
+                raise Exception(f"API request failed: {response.status_code} - {response.text}")
             
-            sentiment = response.document_sentiment
+            result = response.json()
+            sentiment = result.get('documentSentiment', {})
+            
+            score = sentiment.get('score', 0.0)
+            magnitude = sentiment.get('magnitude', 0.0)
             
             return {
-                'score': sentiment.score,
-                'magnitude': sentiment.magnitude,
-                'confidence': abs(sentiment.score) * sentiment.magnitude,
-                'classification': self._classify_sentiment(sentiment.score),
+                'score': score,
+                'magnitude': magnitude,
+                'confidence': abs(score) * magnitude,
+                'classification': self._classify_sentiment(score),
                 'analysis': {
-                    'overall_tone': 'positive' if sentiment.score > 0.1 else 'negative' if sentiment.score < -0.1 else 'neutral',
-                    'emotional_intensity': 'high' if sentiment.magnitude > 0.6 else 'medium' if sentiment.magnitude > 0.3 else 'low',
-                    'raw_score': sentiment.score,
-                    'raw_magnitude': sentiment.magnitude
+                    'overall_tone': 'positive' if score > 0.1 else 'negative' if score < -0.1 else 'neutral',
+                    'emotional_intensity': 'high' if magnitude > 0.6 else 'medium' if magnitude > 0.3 else 'low',
+                    'raw_score': score,
+                    'raw_magnitude': magnitude
                 }
             }
             
