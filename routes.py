@@ -72,6 +72,68 @@ def reset_stuck_documents():
         db.session.rollback()
         return jsonify({'success': False, 'error': str(e)})
 
+@app.route('/processing/<int:document_id>')
+@login_required
+def processing_status(document_id):
+    """Advanced processing status page"""
+    document = Document.query.get_or_404(document_id)
+    
+    # Check if user owns this document or has permission
+    if document.uploaded_by != current_user.id and not current_user.has_permission(UserRole.MANAGER):
+        flash('Access denied', 'error')
+        return redirect(url_for('index'))
+    
+    return render_template('processing_status.html', document=document)
+
+@app.route('/api/document/<int:document_id>/status')
+@login_required
+def get_document_status(document_id):
+    """API endpoint for real-time status updates"""
+    try:
+        document = Document.query.get_or_404(document_id)
+        
+        # Check permissions
+        if document.uploaded_by != current_user.id and not current_user.has_permission(UserRole.MANAGER):
+            return jsonify({'success': False, 'error': 'Access denied'})
+        
+        return jsonify({
+            'success': True,
+            'document': {
+                'id': document.id,
+                'status': document.status.value,
+                'progress_stage': document.progress_stage,
+                'progress_percentage': document.progress_percentage,
+                'progress_message': document.progress_message,
+                'current_page': document.current_page,
+                'total_pages': document.total_pages,
+                'updated_at': document.updated_at.isoformat() if document.updated_at else None
+            }
+        })
+    except Exception as e:
+        return jsonify({'success': False, 'error': str(e)})
+
+@app.route('/api/document/<int:document_id>/cancel', methods=['POST'])
+@login_required
+def cancel_document_processing(document_id):
+    """Cancel document processing"""
+    try:
+        document = Document.query.get_or_404(document_id)
+        
+        # Check permissions
+        if document.uploaded_by != current_user.id and not current_user.has_permission(UserRole.MANAGER):
+            return jsonify({'success': False, 'error': 'Access denied'})
+        
+        # Reset document to uploaded state
+        document.status = DocumentStatus.UPLOADED
+        document.progress_stage = 'uploaded'
+        document.progress_percentage = 0
+        document.progress_message = 'Processing cancelled by user'
+        db.session.commit()
+        
+        return jsonify({'success': True})
+    except Exception as e:
+        return jsonify({'success': False, 'error': str(e)})
+
 @app.route('/upload', methods=['GET', 'POST'])
 @login_required
 def upload_document():
@@ -134,7 +196,7 @@ def upload_document():
 @app.route('/process/<int:doc_id>')
 @login_required
 def process_document(doc_id):
-    """Initiate document processing"""
+    """Initiate document processing and redirect to status page"""
     document = Document.query.get_or_404(doc_id)
     
     # Check permissions
@@ -142,66 +204,93 @@ def process_document(doc_id):
         flash('Access denied', 'error')
         return redirect(url_for('index'))
     
+    # Update status and redirect to processing page
+    document.status = DocumentStatus.PROCESSING
+    document.progress_stage = 'converting'
+    document.progress_percentage = 5
+    document.progress_message = 'Initializing document processing...'
+    db.session.commit()
+    
+    # Start background processing
+    import threading
+    thread = threading.Thread(target=background_process_document, args=(doc_id,))
+    thread.daemon = True
+    thread.start()
+    
+    # Redirect to advanced status page
+    return redirect(url_for('processing_status', document_id=doc_id))
+
+def background_process_document(doc_id):
+    """Background document processing"""
     try:
-        # Update status
-        document.status = DocumentStatus.PROCESSING
-        db.session.commit()
-        
-        # Initialize services
-        ocr_service = OCRService()
-        ai_service = AIService()
-        dna_service = DocumentDNAService()
-        
-        # OCR Processing
-        app.logger.info(f"Starting OCR for document {doc_id}")
-        
-        
-        ocr_result = ocr_service.process_document(document)
-        document.ocr_confidence = ocr_result.get('confidence', 0.0)
-        document.status = DocumentStatus.OCR_COMPLETE
-        db.session.commit()
-        
-        # AI Analysis
-        app.logger.info(f"Starting AI analysis for document {doc_id}")
-        
-        
-        ai_result = ai_service.analyze_document(document, ocr_result)
-        document.ai_confidence = ai_result.get('confidence', 0.0)
-        document.status = DocumentStatus.AI_ANALYZED
-        db.session.commit()
-        
-        # Generate Document DNA
-        app.logger.info(f"Generating DNA for document {doc_id}")
-        dna_service.generate_dna(document, ocr_result, ai_result)
-        
-        # Determine if validation is required
-        if (document.ocr_confidence < app.config.get('OCR_CONFIDENCE_THRESHOLD', 0.7) or
-            document.ai_confidence < app.config.get('AI_CONFIDENCE_THRESHOLD', 0.8)):
+        with app.app_context():
+            document = Document.query.get(doc_id)
+            if not document:
+                return
             
-            document.status = DocumentStatus.VALIDATION_REQUIRED
-            ValidationService.create_validation_task(document, current_user.id)
-        else:
-            document.status = DocumentStatus.VALIDATED
-        
-        document.updated_at = datetime.utcnow()
-        db.session.commit()
-        
-        # Log processing completion
-        AuditService.log_action(current_user.id, 'document_processed', 
-                              'document', document.id,
-                              new_values={'status': document.status.value,
-                                        'ocr_confidence': document.ocr_confidence,
-                                        'ai_confidence': document.ai_confidence})
-        
-        flash('Document processed successfully', 'success')
-        return redirect(url_for('view_document', doc_id=document.id))
+            # Initialize services
+            ocr_service = OCRService()
+            ai_service = AIService()
+            dna_service = DocumentDNAService()
+            
+            # OCR Processing
+            app.logger.info(f"Starting OCR for document {doc_id}")
+            document.progress_stage = 'ocr_processing'
+            document.progress_percentage = 10
+            document.progress_message = 'Starting OCR analysis...'
+            db.session.commit()
+            
+            ocr_result = ocr_service.process_document(document)
+            document.ocr_confidence = ocr_result.get('confidence', 0.0)
+            document.status = DocumentStatus.OCR_COMPLETE
+            document.progress_stage = 'ai_analysis'
+            document.progress_percentage = 80
+            document.progress_message = 'OCR complete, starting AI analysis...'
+            db.session.commit()
+            
+            # AI Analysis
+            app.logger.info(f"Starting AI analysis for document {doc_id}")
+            ai_result = ai_service.analyze_document(document, ocr_result)
+            document.ai_confidence = ai_result.get('confidence', 0.0)
+            document.status = DocumentStatus.AI_ANALYZED
+            document.progress_stage = 'complete'
+            document.progress_percentage = 95
+            document.progress_message = 'Finalizing document processing...'
+            db.session.commit()
+            
+            # Generate Document DNA
+            app.logger.info(f"Generating DNA for document {doc_id}")
+            dna_service.generate_dna(document, ocr_result, ai_result)
+            
+            # Determine if validation is required
+            if (document.ocr_confidence < app.config.get('OCR_CONFIDENCE_THRESHOLD', 0.7) or
+                document.ai_confidence < app.config.get('AI_CONFIDENCE_THRESHOLD', 0.8)):
+                
+                document.status = DocumentStatus.VALIDATION_REQUIRED
+                ValidationService.create_validation_task(document, 1)  # Default user for background processing
+            else:
+                document.status = DocumentStatus.VALIDATED
+            
+            document.progress_percentage = 100
+            document.progress_message = 'Document processing complete!'
+            document.updated_at = datetime.utcnow()
+            db.session.commit()
+            
+            # Log processing completion
+            AuditService.log_action(1, 'document_processed', 
+                                  'document', document.id,
+                                  new_values={'status': document.status.value,
+                                            'ocr_confidence': document.ocr_confidence,
+                                            'ai_confidence': document.ai_confidence})
         
     except Exception as e:
-        app.logger.error(f"Processing error for document {doc_id}: {str(e)}")
-        document.status = DocumentStatus.ERROR
-        db.session.commit()
-        flash('Error processing document', 'error')
-        return redirect(url_for('index'))
+        with app.app_context():
+            document = Document.query.get(doc_id)
+            if document:
+                app.logger.error(f"Processing error for document {doc_id}: {str(e)}")
+                document.status = DocumentStatus.ERROR
+                document.progress_message = f'Error: {str(e)}'
+                db.session.commit()
 
 @app.route('/document/<int:doc_id>')
 @login_required

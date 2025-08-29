@@ -206,33 +206,74 @@ class OCRService:
                     }
     
     def _run_tesseract(self, image_path: str, page_number: int) -> Dict[str, Any]:
-        """Run Tesseract OCR as fallback"""
+        """Run Tesseract OCR with timeout protection"""
+        import signal
+        import subprocess
+        import tempfile
+        
+        class TimeoutError(Exception):
+            pass
+        
+        def timeout_handler(signum, frame):
+            raise TimeoutError("Tesseract OCR timeout")
+        
         try:
-            image = Image.open(image_path)
+            # Set timeout (30 seconds max per page)
+            signal.signal(signal.SIGALRM, timeout_handler)
+            signal.alarm(30)
             
-            # Get text and confidence data
-            data = pytesseract.image_to_data(image, output_type=pytesseract.Output.DICT)
-            text = pytesseract.image_to_string(image)
-            
-            # Calculate confidence
-            confidences = [int(conf) for conf in data['conf'] if int(conf) > 0]
-            avg_confidence = sum(confidences) / len(confidences) / 100.0 if confidences else 0.0
-            
-            return {
-                'text': text.strip(),
-                'confidence': avg_confidence,
-                'page_number': page_number,
-                'engine': 'tesseract',
-                'words': len(text.split()) if text else 0
-            }
+            try:
+                image = Image.open(image_path)
+                
+                # Quick text extraction without detailed data (faster)
+                text = pytesseract.image_to_string(image, config='--psm 6 -c tessedit_do_invert=0')
+                
+                # Simple confidence estimation based on text quality
+                words = text.split()
+                confidence = min(0.8, len(words) / 50.0) if words else 0.0
+                
+                signal.alarm(0)  # Cancel timeout
+                
+                return {
+                    'text': text.strip(),
+                    'confidence': confidence,
+                    'page_number': page_number,
+                    'engine': 'tesseract_fast',
+                    'words': len(words)
+                }
+                
+            except TimeoutError:
+                signal.alarm(0)
+                self.logger.warning(f"Tesseract timeout on page {page_number}, using basic extraction")
+                
+                # Fallback: very simple extraction
+                try:
+                    # Use basic mode with minimal processing
+                    simple_text = pytesseract.image_to_string(image, config='--psm 8')
+                    return {
+                        'text': simple_text.strip(),
+                        'confidence': 0.3,  # Lower confidence for timeout fallback
+                        'page_number': page_number,
+                        'engine': 'tesseract_basic',
+                        'words': len(simple_text.split()) if simple_text else 0
+                    }
+                except:
+                    return {
+                        'text': f'[Page {page_number} - OCR timeout, content not extracted]',
+                        'confidence': 0.0,
+                        'page_number': page_number,
+                        'engine': 'tesseract_timeout',
+                        'error': 'OCR processing timeout'
+                    }
             
         except Exception as e:
+            signal.alarm(0)  # Make sure to cancel timeout
             self.logger.error(f"Tesseract OCR failed: {str(e)}")
             return {
                 'text': '',
                 'confidence': 0.0,
                 'page_number': page_number,
-                'engine': 'tesseract',
+                'engine': 'tesseract_failed',
                 'error': str(e)
             }
     
