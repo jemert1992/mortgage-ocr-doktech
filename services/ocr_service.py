@@ -28,9 +28,6 @@ class OCRService:
         self.google_vision = GoogleVisionService()
         self.pdf_service = PDFService()
         self.confidence_threshold = 0.7
-        # Import progress service for tracking
-        from services.progress_service import ProgressService
-        self.progress_service = ProgressService()
     
     def process_document(self, document) -> Dict[str, Any]:
         """Process document with dual OCR engines"""
@@ -54,9 +51,11 @@ class OCRService:
         
         try:
             # Update progress to converting stage
-            self.progress_service.update_progress(
-                document.id, 'converting', 10, 'Converting PDF to images...'
-            )
+            with app.app_context():
+                document.progress_stage = 'converting'
+                document.progress_percentage = 10
+                document.progress_message = 'Converting PDF to images...'
+                db.session.commit()
             
             # Convert PDF to images using PDFService (optimized DPI for speed)
             image_paths = self.pdf_service.convert_pdf_to_images(document.file_path, temp_dir, dpi=200)
@@ -72,10 +71,11 @@ class OCRService:
                 db.session.commit()
             
             # Update progress to OCR processing stage
-            self.progress_service.update_progress(
-                document.id, 'ocr_processing', 20, 
-                f'Starting OCR analysis of {total_pages} pages using Google Vision...'
-            )
+            with app.app_context():
+                document.progress_stage = 'ocr_processing'
+                document.progress_percentage = 20
+                document.progress_message = f'Starting OCR analysis of {total_pages} pages using Google Vision...'
+                db.session.commit()
             
             results = []
             total_confidence = 0.0
@@ -84,11 +84,12 @@ class OCRService:
             for page_num, image_path in enumerate(image_paths, 1):
                 # Update progress for current page with detailed info
                 progress_percent = 20 + (page_num / total_pages) * 60  # 20-80% for OCR
-                self.progress_service.update_progress(
-                    document.id, 'ocr_processing', progress_percent,
-                    f'📄 Processing page {page_num} of {total_pages} with Google Vision...',
-                    current_page=page_num
-                )
+                with app.app_context():
+                    document.progress_stage = 'ocr_processing'
+                    document.progress_percentage = int(progress_percent)
+                    document.progress_message = f'📄 Processing page {page_num} of {total_pages} with Google Vision...'
+                    document.current_page = page_num
+                    db.session.commit()
                 
                 self.logger.info(f"Processing page {page_num} of document {document.id}")
                 
@@ -98,11 +99,12 @@ class OCRService:
                     total_confidence += page_result['confidence']
                     
                     # Update progress after successful page processing
-                    self.progress_service.update_progress(
-                        document.id, 'ocr_processing', progress_percent,
-                        f'✅ Page {page_num} complete! Confidence: {page_result["confidence"]:.1%}',
-                        current_page=page_num
-                    )
+                    with app.app_context():
+                        document.progress_stage = 'ocr_processing'
+                        document.progress_percentage = int(progress_percent)
+                        document.progress_message = f'✅ Page {page_num} complete! Confidence: {page_result["confidence"]:.1%}'
+                        document.current_page = page_num
+                        db.session.commit()
                     
                 except Exception as page_error:
                     self.logger.error(f"Error processing page {page_num}: {str(page_error)}")
@@ -115,11 +117,12 @@ class OCRService:
                     })
                     
                     # Update progress to show error but continue
-                    self.progress_service.update_progress(
-                        document.id, 'ocr_processing', progress_percent,
-                        f'❌ Error on page {page_num}, continuing with next page...',
-                        current_page=page_num
-                    )
+                    with app.app_context():
+                        document.progress_stage = 'ocr_processing'
+                        document.progress_percentage = int(progress_percent)
+                        document.progress_message = f'❌ Error on page {page_num}, continuing with next page...'
+                        document.current_page = page_num
+                        db.session.commit()
                 
                 # Small delay to prevent resource exhaustion
                 import time
@@ -131,10 +134,11 @@ class OCRService:
             avg_confidence = total_confidence / len(successful_results) if successful_results else 0.0
             
             # Final OCR progress update
-            self.progress_service.update_progress(
-                document.id, 'ocr_processing', 80,
-                f'🎯 OCR completed! {len(successful_results)}/{total_pages} pages successful. Average confidence: {avg_confidence:.1%}'
-            )
+            with app.app_context():
+                document.progress_stage = 'ocr_processing'
+                document.progress_percentage = 80
+                document.progress_message = f'🎯 OCR completed! {len(successful_results)}/{total_pages} pages successful. Average confidence: {avg_confidence:.1%}'
+                db.session.commit()
             
             return {
                 'text': combined_text,
