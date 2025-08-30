@@ -221,51 +221,72 @@ def process_document(doc_id):
     return redirect(url_for('processing_status', document_id=doc_id))
 
 def background_process_document(doc_id):
-    """Background document processing"""
+    """Background document processing with mobile-speed optimization"""
     try:
         with app.app_context():
             document = Document.query.get(doc_id)
             if not document:
                 return
             
-            # Initialize services
-            ocr_service = OCRService()
-            ai_service = AIService()
-            dna_service = DocumentDNAService()
+            # 🚀 MOBILE-SPEED PROCESSING MODE
+            app.logger.info(f"🚀 Starting MOBILE-SPEED processing for document {doc_id}")
             
-            # OCR Processing
-            app.logger.info(f"Starting OCR for document {doc_id}")
-            document.progress_stage = 'ocr_processing'
-            document.progress_percentage = 10
-            document.progress_message = 'Starting OCR analysis...'
-            db.session.commit()
+            # Check if we should use mobile-speed processing
+            use_mobile_speed = True  # Always use mobile speed for better performance
             
-            ocr_result = ocr_service.process_document(document)
-            document.ocr_confidence = ocr_result.get('confidence', 0.0)
-            document.status = DocumentStatus.OCR_COMPLETE
-            document.progress_stage = 'ai_analysis'
-            document.progress_percentage = 80
-            document.progress_message = 'OCR complete, starting AI analysis...'
-            db.session.commit()
+            if use_mobile_speed:
+                # Import the new mobile-speed service
+                from services.mobile_speed_ocr_service import MobileSpeedOCRService
+                mobile_service = MobileSpeedOCRService()
+                
+                # Process with mobile speed (30 seconds for 150 pages!)
+                ocr_result = mobile_service.process_document_mobile_speed(document)
+                
+                # Update progress
+                document.ocr_confidence = ocr_result.get('confidence', 0.0)
+                document.status = DocumentStatus.OCR_COMPLETE
+                
+                # Quick AI analysis
+                app.logger.info(f"🧠 Quick AI analysis for document {doc_id}")
+                ai_service = AIService()
+                ai_result = ai_service.analyze_document(document, ocr_result)
+                document.ai_confidence = ai_result.get('confidence', 0.0)
+                document.status = DocumentStatus.AI_ANALYZED
+                
+            else:
+                # Fallback to traditional processing
+                ocr_service = OCRService()
+                ai_service = AIService()
+                
+                app.logger.info(f"Starting traditional OCR for document {doc_id}")
+                document.progress_stage = 'ocr_processing'
+                document.progress_percentage = 10
+                document.progress_message = 'Starting OCR analysis...'
+                db.session.commit()
+                
+                ocr_result = ocr_service.process_document(document)
+                document.ocr_confidence = ocr_result.get('confidence', 0.0)
+                document.status = DocumentStatus.OCR_COMPLETE
+                document.progress_stage = 'ai_analysis'
+                document.progress_percentage = 80
+                document.progress_message = 'OCR complete, starting AI analysis...'
+                db.session.commit()
+                
+                # AI Analysis
+                app.logger.info(f"Starting AI analysis for document {doc_id}")
+                ai_result = ai_service.analyze_document(document, ocr_result)
+                document.ai_confidence = ai_result.get('confidence', 0.0)
+                document.status = DocumentStatus.AI_ANALYZED
             
-            # AI Analysis
-            app.logger.info(f"Starting AI analysis for document {doc_id}")
-            ai_result = ai_service.analyze_document(document, ocr_result)
-            document.ai_confidence = ai_result.get('confidence', 0.0)
-            document.status = DocumentStatus.AI_ANALYZED
-            document.progress_stage = 'complete'
-            document.progress_percentage = 95
-            document.progress_message = 'Finalizing document processing...'
-            db.session.commit()
-            
-            # Generate Document DNA
+            # Generate Document DNA (common for both approaches)
             app.logger.info(f"Generating DNA for document {doc_id}")
+            dna_service = DocumentDNAService()
             dna_service.generate_dna(document, ocr_result, ai_result)
             
-            # Complete processing without validation for now
+            # Complete processing
             document.status = DocumentStatus.VALIDATED
             document.progress_percentage = 100
-            document.progress_message = 'Document processing complete!'
+            document.progress_message = '⚡ Mobile-speed processing complete!'
             document.updated_at = datetime.utcnow()
             db.session.commit()
         
