@@ -319,6 +319,7 @@ let isProcessingComplete = false;
 const stageMap = {
     'uploaded': 'upload',
     'converting': 'convert', 
+    'OCR': 'ocr',
     'ocr_processing': 'ocr',
     'ai_analysis': 'ai',
     'complete': 'complete'
@@ -327,6 +328,7 @@ const stageMap = {
 function updateProcessingStatus() {
     if (isProcessingComplete) return;
     
+    console.log('Polling for status update...');
     fetch(`/api/document/${documentId}/status`)
         .then(response => {
             if (!response.ok) {
@@ -484,11 +486,14 @@ function viewDocument() {
 document.addEventListener('DOMContentLoaded', function() {
     feather.replace();
     
-    // Start status updates
-    updateInterval = setInterval(updateProcessingStatus, 2000);
+    // Start status updates - faster polling (every second)
+    updateInterval = setInterval(updateProcessingStatus, 1000);
     
     // Initial status update
     updateProcessingStatus();
+    
+    // Log initialization
+    console.log('Processing status monitoring started for document:', documentId);
 });
 </script>
 {% endblock %}

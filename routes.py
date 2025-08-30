@@ -103,13 +103,20 @@ def process_document(doc_id):
     document.progress_stage = 'initializing'
     document.progress_percentage = 5
     document.progress_message = 'Initializing document processing...'
+    document.current_page = 0
+    document.total_pages = 0
     db.session.commit()
+    
+    # Log the initial state
+    app.logger.info(f"Document {doc_id} initial state: status={document.status.value}, progress={document.progress_percentage}%")
     
     # Start background processing
     import threading
     thread = threading.Thread(target=background_process_document, args=(doc_id,))
     thread.daemon = True
     thread.start()
+    
+    app.logger.info(f"Background thread started for document {doc_id}")
     
     # Redirect to status page
     return redirect(url_for('processing_status', document_id=doc_id))
@@ -174,6 +181,7 @@ def background_process_document(doc_id):
         with app.app_context():
             document = Document.query.get(doc_id)
             if not document:
+                app.logger.error(f"Document {doc_id} not found!")
                 return
             
             # 🔥 SIMPLE FAST OCR PROCESSING
@@ -186,6 +194,11 @@ def background_process_document(doc_id):
             # Just extract text quickly - skip all AI analysis
             ocr_result = simple_service.process_document_simple_fast(document)
             
+            # Re-fetch document after OCR processing to update it
+            document = Document.query.get(doc_id)
+            if not document:
+                return
+                
             # Update document with OCR results
             document.ocr_confidence = ocr_result.get('confidence', 0.0)
             document.status = DocumentStatus.OCR_COMPLETE

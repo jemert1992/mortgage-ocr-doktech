@@ -33,10 +33,14 @@ class SimpleFastOCRService:
         try:
             # Fast PDF conversion
             with app.app_context():
-                document.progress_stage = 'converting'
-                document.progress_percentage = 10
-                document.progress_message = '🔥 Fast PDF conversion...'
-                db.session.commit()
+                # Re-fetch document in this context
+                doc = Document.query.get(document.id)
+                if doc:
+                    doc.progress_stage = 'converting'
+                    doc.progress_percentage = 10
+                    doc.progress_message = '🔥 Fast PDF conversion...'
+                    db.session.commit()
+                    self.logger.info(f"Progress updated: {doc.progress_percentage}% - {doc.progress_message}")
             
             # Convert at low DPI for speed
             image_paths = self.pdf_service.convert_pdf_to_images(document.file_path, temp_dir, dpi=100)
@@ -45,10 +49,14 @@ class SimpleFastOCRService:
             self.logger.info(f"🔥 SIMPLE OCR: {total_pages} pages - text extraction only!")
             
             with app.app_context():
-                document.total_pages = total_pages
-                document.progress_percentage = 20
-                document.progress_message = f'🔥 Simple OCR: extracting text from {total_pages} pages...'
-                db.session.commit()
+                # Re-fetch document in this context
+                doc = Document.query.get(document.id)
+                if doc:
+                    doc.total_pages = total_pages
+                    doc.progress_percentage = 20
+                    doc.progress_message = f'🔥 Simple OCR: extracting text from {total_pages} pages...'
+                    db.session.commit()
+                    self.logger.info(f"Progress updated: {doc.progress_percentage}% - {doc.progress_message}")
             
             # Try Document AI for enhanced analysis first
             document_ai_result = None
@@ -57,8 +65,13 @@ class SimpleFastOCRService:
                 doc_ai_service = DocumentAIService()
                 
                 with app.app_context():
-                    document.progress_message = f'🤖 Analyzing document structure with Document AI...'
-                    db.session.commit()
+                    # Re-fetch document in this context
+                    doc = Document.query.get(document.id)
+                    if doc:
+                        doc.progress_message = f'🤖 Analyzing document structure with Document AI...'
+                        doc.progress_percentage = 25
+                        db.session.commit()
+                        self.logger.info(f"Progress updated: {doc.progress_percentage}% - Document AI")
                 
                 document_ai_result = doc_ai_service.process_document(document.file_path)
                 self.logger.info(f"✨ Document AI analysis complete: {document_ai_result.get('engine', 'unknown')}")
@@ -111,10 +124,14 @@ class SimpleFastOCRService:
             
             # Update completion
             with app.app_context():
-                document.progress_percentage = 100
-                document.progress_message = f'🔥 Simple OCR complete! ({processing_time:.1f}s, {successful_pages} pages)'
-                document.extracted_text = combined_text[:50000]  # Store first 50k chars
-                db.session.commit()
+                # Re-fetch document in this context
+                doc = Document.query.get(document.id)
+                if doc:
+                    doc.progress_percentage = 100
+                    doc.progress_message = f'🔥 Simple OCR complete! ({processing_time:.1f}s)'
+                    doc.extracted_text = combined_text[:50000]  # Store first 50k chars
+                    db.session.commit()
+                    self.logger.info(f"OCR COMPLETE: Document {document.id} - {processing_time:.1f}s")
             
             result = {
                 'text': combined_text,
@@ -184,14 +201,21 @@ class SimpleFastOCRService:
                     completed += 1
                     
                     # Update progress for every page as requested
-                    progress_percent = 10 + (completed * 90 / total_pages)  # 10% after upload, 100% at end
+                    progress_percent = 30 + (completed * 70 / total_pages)  # 30% to 100%
                     with app.app_context():
-                        document.progress_stage = 'OCR'
-                        document.progress_percentage = int(progress_percent)
-                        document.progress_message = f"Processing page {completed} of {total_pages}"
-                        document.current_page = completed
-                        document.total_pages = total_pages
-                        db.session.commit()
+                        # CRITICAL: Re-fetch document in this context
+                        doc = Document.query.get(document.id)
+                        if doc:
+                            doc.progress_stage = 'OCR'
+                            doc.progress_percentage = int(progress_percent)
+                            doc.progress_message = f"Processing page {completed} of {total_pages}"
+                            doc.current_page = completed
+                            doc.total_pages = total_pages
+                            db.session.commit()
+                            
+                            # Log every 10 pages to confirm it's working
+                            if completed % 10 == 0 or completed == total_pages:
+                                self.logger.info(f"OCR Progress: {completed}/{total_pages} pages - {int(progress_percent)}%")
                             
                 except Exception as e:
                     self.logger.warning(f"Page {page_num} failed: {e}")
