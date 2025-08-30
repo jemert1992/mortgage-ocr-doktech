@@ -1,0 +1,181 @@
+{% extends "base.html" %}
+
+{% block title %}Processing Document - DOKTECH 2.0{% endblock %}
+
+{% block extra_css %}
+<style>
+    .processing-container {
+        min-height: 80vh;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 2rem;
+    }
+    
+    .status-card {
+        background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+        border-radius: 20px;
+        padding: 3rem;
+        color: white;
+        box-shadow: 0 20px 40px rgba(0,0,0,0.1);
+        max-width: 600px;
+        width: 100%;
+    }
+    
+    .progress {
+        height: 20px;
+        border-radius: 10px;
+        background: rgba(255,255,255,0.2);
+        overflow: hidden;
+        margin: 2rem 0;
+    }
+    
+    .progress-bar {
+        background: linear-gradient(90deg, #4CAF50, #45a049);
+        transition: width 0.5s ease;
+        border-radius: 10px;
+        height: 100%;
+    }
+    
+    .stats-grid {
+        display: grid;
+        grid-template-columns: repeat(2, 1fr);
+        gap: 1rem;
+        margin: 2rem 0;
+    }
+    
+    .stat-item {
+        text-align: center;
+        padding: 1rem;
+        background: rgba(255,255,255,0.1);
+        border-radius: 10px;
+    }
+    
+    .stat-value {
+        font-size: 1.5rem;
+        font-weight: bold;
+    }
+    
+    .stat-label {
+        font-size: 0.9rem;
+        opacity: 0.9;
+    }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="processing-container">
+    <div class="status-card">
+        <h2 class="text-center mb-4">
+            <i data-feather="cpu" class="me-2"></i>
+            Processing Document
+        </h2>
+        
+        <p class="text-center mb-4">{{ document.original_filename }}</p>
+        
+        <!-- Progress Bar -->
+        <div class="progress">
+            <div class="progress-bar" id="progressBar" style="width: 5%"></div>
+        </div>
+        <div class="text-center">
+            <span id="progressPercentage">5%</span>
+        </div>
+        
+        <!-- Statistics -->
+        <div class="stats-grid">
+            <div class="stat-item">
+                <div class="stat-value" id="currentPage">0</div>
+                <div class="stat-label">Current Page</div>
+            </div>
+            <div class="stat-item">
+                <div class="stat-value" id="totalPages">?</div>
+                <div class="stat-label">Total Pages</div>
+            </div>
+        </div>
+        
+        <!-- Status Message -->
+        <div class="text-center mt-4">
+            <div id="statusMessage">Starting processing...</div>
+        </div>
+        
+        <!-- Buttons -->
+        <div class="text-center mt-4">
+            <button class="btn btn-outline-light" onclick="window.location.href='/'">
+                Return to Dashboard
+            </button>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+// Simple polling without authentication issues
+const documentId = {{ document.id }};
+let pollCount = 0;
+
+function pollStatus() {
+    pollCount++;
+    console.log(`Polling attempt ${pollCount} for document ${documentId}`);
+    
+    // Create a simple GET request
+    const xhr = new XMLHttpRequest();
+    xhr.open('GET', `/api/document/${documentId}/status`, true);
+    
+    xhr.onload = function() {
+        if (xhr.status === 200) {
+            try {
+                const data = JSON.parse(xhr.responseText);
+                console.log('Got status:', data);
+                
+                if (data.success && data.document) {
+                    const doc = data.document;
+                    
+                    // Update UI
+                    document.getElementById('progressBar').style.width = doc.progress_percentage + '%';
+                    document.getElementById('progressPercentage').textContent = doc.progress_percentage + '%';
+                    document.getElementById('currentPage').textContent = doc.current_page || 0;
+                    document.getElementById('totalPages').textContent = doc.total_pages || '?';
+                    document.getElementById('statusMessage').textContent = doc.progress_message || 'Processing...';
+                    
+                    // Check if complete
+                    if (doc.progress_percentage >= 100 || doc.status === 'ai_analyzed') {
+                        console.log('Processing complete!');
+                        document.getElementById('statusMessage').textContent = '✅ Processing Complete!';
+                        setTimeout(() => {
+                            window.location.href = `/document/${documentId}`;
+                        }, 2000);
+                        return; // Stop polling
+                    }
+                }
+            } catch (e) {
+                console.error('Parse error:', e);
+            }
+        } else {
+            console.error('Status code:', xhr.status);
+        }
+        
+        // Continue polling
+        setTimeout(pollStatus, 2000);
+    };
+    
+    xhr.onerror = function() {
+        console.error('Request failed');
+        // Retry after error
+        setTimeout(pollStatus, 3000);
+    };
+    
+    xhr.send();
+}
+
+// Start polling immediately
+pollStatus();
+
+// Also initialize feather icons
+document.addEventListener('DOMContentLoaded', function() {
+    if (typeof feather !== 'undefined') {
+        feather.replace();
+    }
+});
+</script>
+{% endblock %}
