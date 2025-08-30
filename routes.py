@@ -60,10 +60,16 @@ def upload_document():
             file_path = os.path.join(upload_folder, filename)
             file.save(file_path)
             
-            # Create document record
+            # Get file info
+            file_size = os.path.getsize(file_path)
+            
+            # Create document record with all required fields
             document = Document(
+                filename=filename,  # This was missing!
                 original_filename=file.filename,
                 file_path=file_path,
+                file_size=file_size,  # This was missing!
+                mime_type='application/pdf',  # This was missing!
                 uploaded_by=current_user.id,
                 status=DocumentStatus.UPLOADED
             )
