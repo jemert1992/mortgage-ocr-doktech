@@ -135,14 +135,21 @@ def processing_status(document_id):
     return render_template('processing_status.html', document=document)
 
 @app.route('/api/document/<int:document_id>/status')
-@login_required
 def get_document_status(document_id):
     """API endpoint for document status updates"""
     document = Document.query.get_or_404(document_id)
     
-    # Check permissions
-    if document.uploaded_by != current_user.id and not current_user.has_permission(UserRole.MANAGER):
-        return jsonify({'success': False, 'error': 'Access denied'}), 403
+    # Allow access during processing OR if logged in with permissions
+    processing_states = ['uploaded', 'converting', 'OCR', 'ocr_processing', 'ai_analysis']
+    is_processing = document.progress_stage in processing_states or document.progress_percentage < 100
+    
+    if not is_processing:
+        # Require login for completed documents
+        if not current_user.is_authenticated:
+            return jsonify({'success': False, 'error': 'Access denied'}), 403
+        # Check permissions for completed documents
+        if document.uploaded_by != current_user.id and not current_user.has_permission(UserRole.MANAGER):
+            return jsonify({'success': False, 'error': 'Access denied'}), 403
     
     return jsonify({
         'success': True,

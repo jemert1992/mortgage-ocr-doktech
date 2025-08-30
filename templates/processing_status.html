@@ -310,8 +310,14 @@
 
 {% block extra_js %}
 <script>
-let documentId = {{ document.id }};
+let documentId = {{ document.id if document else 'null' }};
 let startTime = new Date();
+
+// Safety check for document ID
+if (!documentId || documentId === 'null') {
+    console.error('Document ID not found!');
+    window.location.href = '{{ url_for("index") }}';
+}
 let updateInterval;
 let isProcessingComplete = false;
 
@@ -328,15 +334,17 @@ const stageMap = {
 function updateProcessingStatus() {
     if (isProcessingComplete) return;
     
-    console.log('Polling for status update...');
+    console.log('Polling for status update, document ID:', documentId);
     fetch(`/api/document/${documentId}/status`)
         .then(response => {
+            console.log('Response status:', response.status);
             if (!response.ok) {
                 throw new Error(`HTTP ${response.status}`);
             }
             return response.json();
         })
         .then(data => {
+            console.log('Status response:', data);
             if (data && data.success) {
                 updateUI(data.document);
                 
@@ -344,6 +352,7 @@ function updateProcessingStatus() {
                     completeProcessing();
                 }
             } else {
+                console.error('Status error:', data);
                 showError(data?.error || 'Unknown error occurred');
             }
         })
