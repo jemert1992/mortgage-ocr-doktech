@@ -14,25 +14,37 @@ from services.document_dna_service import DocumentDNAService
 import logging
 
 @app.route('/')
+@login_required
 def index():
     """Main dashboard - document upload and management"""
-    if not current_user.is_authenticated:
-        return redirect(url_for('login'))
-    
     # Get user's recent documents
-    documents = Document.query.filter_by(uploaded_by=current_user.id)\
+    recent_docs = Document.query.filter_by(uploaded_by=current_user.id)\
                             .order_by(Document.created_at.desc())\
                             .limit(10).all()
     
-    # Create simple stats
+    # Get all user documents for comprehensive stats
+    all_documents = Document.query.filter_by(uploaded_by=current_user.id).all()
+    
+    # Create comprehensive stats matching template expectations
     stats = {
-        'total_documents': len(documents),
-        'processing_documents': len([d for d in documents if d.status == DocumentStatus.PROCESSING]),
-        'completed_documents': len([d for d in documents if d.status == DocumentStatus.VALIDATED]),
-        'failed_documents': len([d for d in documents if d.status == DocumentStatus.ERROR])
+        'total_documents': len(all_documents),
+        'processing': len([d for d in all_documents if d.status == DocumentStatus.PROCESSING]),
+        'validation_pending': len([d for d in all_documents if d.status == DocumentStatus.VALIDATION_REQUIRED]),
+        'completed_today': len([d for d in all_documents if d.status == DocumentStatus.VALIDATED and d.created_at.date() == datetime.now().date()])
     }
     
-    return render_template('index.html', documents=documents, stats=stats)
+    # Get validation tasks for current user if they have analyst permissions
+    validation_tasks = []
+    if current_user.has_permission(UserRole.ANALYST):
+        validation_tasks = ValidationTask.query.filter_by(assigned_to=current_user.id)\
+                                             .filter(ValidationTask.status.in_(['pending', 'in_progress']))\
+                                             .order_by(ValidationTask.priority.desc(), ValidationTask.created_at.asc())\
+                                             .limit(5).all()
+    
+    return render_template('index.html', 
+                         recent_docs=recent_docs, 
+                         stats=stats, 
+                         validation_tasks=validation_tasks)
 
 @app.route('/upload', methods=['GET', 'POST'])
 @login_required
