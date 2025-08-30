@@ -199,9 +199,9 @@ def background_process_document(doc_id):
         # 🔥 SIMPLE FAST OCR PROCESSING
         app.logger.info(f"🔥 Starting simple fast OCR for document {doc_id}")
         
-        # Use simple fast OCR service
-        from services.simple_fast_ocr_service import SimpleFastOCRService
-        simple_service = SimpleFastOCRService()
+        # Use lightning fast OCR service (Google Vision)
+        from services.lightning_fast_ocr_service import LightningFastOCRService
+        lightning_service = LightningFastOCRService()
         
         # Create a simple document object for the service
         class SimpleDoc:
@@ -212,8 +212,8 @@ def background_process_document(doc_id):
         
         simple_doc = SimpleDoc(doc_info['id'], doc_info['file_path'], doc_info['original_filename'])
         
-        # Just extract text quickly - skip all AI analysis
-        ocr_result = simple_service.process_document_simple_fast(simple_doc)
+        # Lightning fast OCR with Google Vision
+        ocr_result = lightning_service.process_document_lightning_fast(simple_doc)
         
         # Update document with results using app context
         with app.app_context():
