@@ -101,7 +101,7 @@
                         <li>✓ Text extraction: {{ (document.ocr_confidence * 100) | round(0) if document.ocr_confidence else 0 }}% accuracy</li>
                         <li>✓ Content analysis: {{ (document.ai_confidence * 100) | round(0) if document.ai_confidence else 0 }}% confidence</li>
                         <li>✓ Page-by-page Gemini AI analysis completed</li>
-                        <li>✓ {{ document.extractions | length }} requirements/key items extracted</li>
+                        <li>✓ {{ requirements_count }} requirements/key items extracted</li>
                     </ul>
                 </div>
                 
@@ -220,7 +220,7 @@
                 <div>
                     <h5 class="alert-heading mb-1">Document Successfully Analyzed!</h5>
                     <p class="mb-0">Our AI systems have comprehensively analyzed your document with high confidence. 
-                    {{ document.extractions | length }} key requirements and {{ document.dna.word_count if document.dna else 0 }} words were successfully extracted and understood.</p>
+                    {{ requirements_count }} key requirements and {{ document.dna.word_count if document.dna else 0 }} words were successfully extracted and understood.</p>
                 </div>
             </div>
         </div>
@@ -233,40 +233,40 @@
                     <i data-feather="list" class="me-2"></i>AI-Extracted Requirements & Key Information
                 </h5>
                 <div>
-                    <span class="badge bg-primary me-2">{{ document.extractions | length }} items found</span>
-                    {% if document.extractions %}
-                    <span class="badge bg-success">{{ (document.extractions | selectattr('confidence_score', '>', 0.8) | list | length) }} high confidence</span>
+                    <span class="badge bg-primary me-2">{{ requirements_count }} items found</span>
+                    {% if requirements %}
+                    <span class="badge bg-success">{{ (requirements | selectattr('confidence_score', '>', 0.8) | list | length) }} high confidence</span>
                     {% endif %}
                 </div>
             </div>
             <div class="card-body">
-                {% if document.extractions %}
+                {% if requirements %}
                 <!-- Summary of Understanding -->
                 <div class="alert alert-light mb-3">
                     <h6 class="mb-2"><i data-feather="brain" class="me-2"></i>AI Understanding Summary:</h6>
-                    <p class="mb-2">Our advanced AI successfully identified and extracted {{ document.extractions | length }} key requirements and critical information points from your document.</p>
+                    <p class="mb-2">Our advanced AI successfully identified and extracted {{ requirements_count }} key requirements and critical information points from your document.</p>
                     <div class="row g-2 text-center">
                         <div class="col-md-3">
                             <div class="small text-muted">High Confidence</div>
-                            <div class="fw-bold text-success">{{ (document.extractions | selectattr('confidence_score', '>', 0.8) | list | length) }}</div>
+                            <div class="fw-bold text-success">{{ (requirements | selectattr('confidence_score', '>', 0.8) | list | length) }}</div>
                         </div>
                         <div class="col-md-3">
                             <div class="small text-muted">Medium Confidence</div>
-                            <div class="fw-bold text-warning">{{ (document.extractions | selectattr('confidence_score', '<=', 0.8) | selectattr('confidence_score', '>', 0.5) | list | length) }}</div>
+                            <div class="fw-bold text-warning">{{ (requirements | selectattr('confidence_score', '<=', 0.8) | selectattr('confidence_score', '>', 0.5) | list | length) }}</div>
                         </div>
                         <div class="col-md-3">
                             <div class="small text-muted">Validated Items</div>
-                            <div class="fw-bold text-primary">{{ (document.extractions | selectattr('is_validated') | list | length) }}</div>
+                            <div class="fw-bold text-primary">{{ (requirements | selectattr('is_validated') | list | length) }}</div>
                         </div>
                         <div class="col-md-3">
                             <div class="small text-muted">Avg. Confidence</div>
-                            <div class="fw-bold">{{ ((document.extractions | map(attribute='confidence_score') | sum) / (document.extractions | length) * 100) | round(0) if document.extractions else 0 }}%</div>
+                            <div class="fw-bold">{{ ((requirements | map(attribute='confidence_score') | sum) / (requirements | length) * 100) | round(0) if requirements else 0 }}%</div>
                         </div>
                     </div>
                 </div>
                 
                 <div class="accordion" id="requirementsAccordion">
-                    {% for extraction in document.extractions %}
+                    {% for extraction in requirements %}
                     <div class="accordion-item">
                         <h6 class="accordion-header">
                             <button class="accordion-button collapsed" type="button" 

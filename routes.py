@@ -4,7 +4,7 @@ from flask import render_template, request, redirect, url_for, jsonify, flash, c
 from flask_login import login_required, current_user
 from werkzeug.utils import secure_filename
 from app import app, db
-from models import Document, DocumentStatus, ValidationTask, User, UserRole
+from models import Document, DocumentStatus, ValidationTask, User, UserRole, RequirementExtraction
 from services.ocr_service import OCRService
 from services.ai_service import AIService
 from services.audit_service import AuditService
@@ -296,7 +296,24 @@ def view_document(doc_id):
         flash('Access denied', 'error')
         return redirect(url_for('index'))
     
-    return render_template('document_view.html', document=document)
+    # Load requirements from database
+    requirements = RequirementExtraction.query.filter_by(document_id=doc_id)\
+                                             .order_by(RequirementExtraction.confidence_score.desc())\
+                                             .all()
+    
+    # Group requirements by type for better display
+    requirements_by_type = {}
+    for req in requirements:
+        req_type = req.requirement_type or 'General Requirements'
+        if req_type not in requirements_by_type:
+            requirements_by_type[req_type] = []
+        requirements_by_type[req_type].append(req)
+    
+    return render_template('document_view.html', 
+                         document=document, 
+                         requirements=requirements,
+                         requirements_by_type=requirements_by_type,
+                         requirements_count=len(requirements))
 
 @app.route('/api/validation/pending-count')
 @login_required
