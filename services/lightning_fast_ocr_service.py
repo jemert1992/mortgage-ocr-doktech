@@ -10,6 +10,7 @@ from typing import Dict, Any
 from google.cloud import vision
 from services.pdf_service import PDFService
 from services.progress_service import ProgressService
+from services.lender_requirements_extraction_service import LenderRequirementsExtractionService
 
 class LightningFastOCRService:
     """Lightning fast OCR using Google Vision API - matches mobile Gemini speed"""
@@ -18,19 +19,21 @@ class LightningFastOCRService:
         self.logger = logging.getLogger(__name__)
         self.pdf_service = PDFService()
         self.progress_service = ProgressService()
+        self.requirements_extractor = LenderRequirementsExtractionService()
         
-        # Initialize Google Vision client
-        try:
-            self.client = vision.ImageAnnotatorClient()
-            self.logger.info("⚡ Lightning Fast OCR ready (Google Vision)")
-        except Exception as e:
-            self.logger.error(f"Failed to initialize Google Vision: {e}")
-            self.client = None
+        # Use simple Google Vision REST API service
+        from services.simple_google_vision_service import SimpleGoogleVisionService
+        self.vision_service = SimpleGoogleVisionService()
+        
+        if self.vision_service.is_available():
+            self.logger.info("⚡ Lightning Fast OCR ready (Google Vision REST API)")
+        else:
+            self.logger.error("Google Vision service not available")
     
     def process_document_lightning_fast(self, document) -> Dict[str, Any]:
         """Process document at Gemini mobile speed"""
         
-        if not self.client:
+        if not self.vision_service.is_available():
             return {'error': 'Google Vision not available'}
         
         self.logger.info(f"⚡ LIGHTNING OCR: {document.original_filename}")
@@ -93,11 +96,24 @@ class LightningFastOCRService:
             combined_text = "\\n".join(all_text)
             avg_confidence = total_confidence / successful_pages if successful_pages > 0 else 0
             
+            # Extract lender requirements from first 10 pages
+            self.progress_service.update_progress(
+                document.id, 96, 'analyzing', '🔍 Finding lender requirements...'
+            )
+            
+            requirements_result = self.requirements_extractor.extract_requirements_from_first_10_pages(
+                combined_text, document.id
+            )
+            
             processing_time = time.time() - start_time
+            
+            # Update with final results including requirements
+            requirements_found = requirements_result.get('total_requirements', 0)
+            sections_found = requirements_result.get('sections_found', 0)
             
             self.progress_service.update_progress(
                 document.id, 100, 'complete', 
-                f'⚡ Lightning OCR Complete! {successful_pages} pages in {processing_time:.1f}s',
+                f'⚡ Complete! {successful_pages} pages, {requirements_found} requirements found',
                 extracted_text=combined_text[:50000]
             )
             
@@ -110,7 +126,8 @@ class LightningFastOCRService:
                 'successful_pages': successful_pages,
                 'processing_time': processing_time,
                 'words_extracted': len(combined_text.split()),
-                'engine': 'Google Vision API'
+                'engine': 'Google Vision API',
+                'requirements': requirements_result
             }
             
         except Exception as e:
@@ -128,31 +145,4 @@ class LightningFastOCRService:
     
     def _process_with_vision_api(self, image_path: str) -> Dict[str, Any]:
         """Process single image with Google Vision API"""
-        try:
-            # Read image
-            with open(image_path, 'rb') as image_file:
-                content = image_file.read()
-            
-            # Create Vision API request
-            image = vision.Image(content=content)
-            
-            # Fast text detection
-            response = self.client.text_detection(image=image)
-            
-            if response.error.message:
-                return {'text': '', 'confidence': 0.0, 'error': response.error.message}
-            
-            # Extract text
-            texts = response.text_annotations
-            if texts and len(texts) > 0:
-                full_text = texts[0].description or ''
-                return {
-                    'text': full_text,
-                    'confidence': 0.95,  # Google Vision is very reliable
-                    'words': len(full_text.split())
-                }
-            else:
-                return {'text': '', 'confidence': 0.0, 'words': 0}
-                
-        except Exception as e:
-            return {'text': '', 'confidence': 0.0, 'error': str(e)}
+        return self.vision_service.extract_text_from_image(image_path)
