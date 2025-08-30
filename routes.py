@@ -231,10 +231,18 @@ def background_process_document(doc_id):
             # 🚀 MOBILE-SPEED PROCESSING MODE
             app.logger.info(f"🚀 Starting MOBILE-SPEED processing for document {doc_id}")
             
-            # Check if we should use mobile-speed processing
-            use_mobile_speed = True  # Always use mobile speed for better performance
+            # Check if we should use ultra-fast processing
+            use_ultra_fast = True  # Always use ultra-fast for maximum speed
             
-            if use_mobile_speed:
+            if use_ultra_fast:
+                # Import the ultra-fast service
+                from services.ultra_fast_ocr_service import UltraFastOCRService
+                ultra_service = UltraFastOCRService()
+                
+                # Process with maximum parallel aggression
+                ocr_result = ultra_service.process_document_ultra_fast(document)
+                
+            elif False:  # Disable mobile speed temporarily
                 # Import the new mobile-speed service
                 from services.mobile_speed_ocr_service import MobileSpeedOCRService
                 mobile_service = MobileSpeedOCRService()
