@@ -218,6 +218,18 @@ def view_document(doc_id):
     
     return render_template('document_view.html', document=document)
 
+@app.route('/api/validation/pending-count')
+@login_required
+def get_pending_tasks_count():
+    """API endpoint for pending validation tasks count"""
+    try:
+        # For now, return 0 since we're focusing on simple OCR
+        # This can be expanded later when validation features are added
+        return jsonify({'count': 0, 'success': True})
+    except Exception as e:
+        app.logger.error(f"Error getting pending tasks count: {e}")
+        return jsonify({'count': 0, 'success': False, 'error': str(e)})
+
 def allowed_file(filename):
     """Check if file type is allowed"""
     ALLOWED_EXTENSIONS = {'pdf'}
