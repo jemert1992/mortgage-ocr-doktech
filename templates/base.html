@@ -46,7 +46,7 @@
                         </a>
                     </li>
                     <li class="nav-item">
-                        <a class="nav-link" href="{{ url_for('validation_dashboard') }}">
+                        <a class="nav-link" href="{{ url_for('index') }}">
                             <i data-feather="check-circle" class="me-1"></i>Validation
                             {% if current_user.has_permission(current_user.role.__class__.ANALYST) %}
                             <span class="badge bg-warning ms-1" id="pending-tasks-count">0</span>
@@ -55,7 +55,7 @@
                     </li>
                     {% if current_user.has_permission(current_user.role.__class__.MANAGER) %}
                     <li class="nav-item">
-                        <a class="nav-link" href="{{ url_for('audit_dashboard') }}">
+                        <a class="nav-link" href="{{ url_for('index') }}">
                             <i data-feather="shield" class="me-1"></i>Audit
                         </a>
                     </li>
