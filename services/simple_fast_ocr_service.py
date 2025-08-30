@@ -50,22 +50,64 @@ class SimpleFastOCRService:
                 document.progress_message = f'🔥 Simple OCR: extracting text from {total_pages} pages...'
                 db.session.commit()
             
+            # Try Document AI for enhanced analysis first
+            document_ai_result = None
+            try:
+                from services.document_ai_service import DocumentAIService
+                doc_ai_service = DocumentAIService()
+                
+                with app.app_context():
+                    document.progress_message = f'🤖 Analyzing document structure with Document AI...'
+                    db.session.commit()
+                
+                document_ai_result = doc_ai_service.process_document(document.file_path)
+                self.logger.info(f"✨ Document AI analysis complete: {document_ai_result.get('engine', 'unknown')}")
+                
+            except Exception as e:
+                self.logger.warning(f"Document AI analysis failed, continuing with simple OCR: {str(e)}")
+            
             # Simple parallel OCR - just get text
             results = self._simple_parallel_ocr(image_paths, document, total_pages)
             
             processing_time = time.time() - start_time
             self.logger.info(f"🔥 SIMPLE OCR complete in {processing_time:.1f} seconds!")
             
-            # Just combine the text - no fancy processing
-            all_text = []
-            successful_pages = 0
-            
-            for i, result in enumerate(results):
-                if result and result.get('text', '').strip():
-                    all_text.append(f"=== PAGE {i+1} ===\n{result['text']}")
-                    successful_pages += 1
-            
-            combined_text = "\n\n--- PAGE BREAK ---\n\n".join(all_text)
+            # Combine results - prefer Document AI text if available and good quality
+            if document_ai_result and document_ai_result.get('text') and len(document_ai_result['text']) > 100:
+                self.logger.info("✨ Using Document AI text as primary extraction")
+                combined_text = document_ai_result['text']
+                confidence = document_ai_result.get('confidence', 0.8)
+                engine = 'document_ai_enhanced'
+                
+                # Add structured data if available
+                structured_info = ""
+                if document_ai_result.get('form_fields'):
+                    structured_info += "\n\n=== FORM FIELDS ===\n"
+                    for field in document_ai_result['form_fields']:
+                        if field['name'] and field['value']:
+                            structured_info += f"{field['name']}: {field['value']}\n"
+                
+                if document_ai_result.get('entities'):
+                    structured_info += "\n\n=== ENTITIES ===\n"
+                    for entity in document_ai_result['entities']:
+                        if entity['text']:
+                            structured_info += f"{entity['type']}: {entity['text']}\n"
+                
+                combined_text += structured_info
+                
+            else:
+                # Fallback to simple OCR text
+                all_text = []
+                successful_pages = 0
+                
+                for i, result in enumerate(results):
+                    if result and result.get('text', '').strip():
+                        all_text.append(f"=== PAGE {i+1} ===\n{result['text']}")
+                        successful_pages += 1
+                
+                combined_text = "\n\n--- PAGE BREAK ---\n\n".join(all_text)
+                confidence = 0.8
+                engine = 'simple_fast_ocr'
             
             # Update completion
             with app.app_context():
@@ -74,15 +116,27 @@ class SimpleFastOCRService:
                 document.extracted_text = combined_text[:50000]  # Store first 50k chars
                 db.session.commit()
             
-            return {
+            result = {
                 'text': combined_text,
-                'confidence': 0.8,  # Simple confidence
+                'confidence': confidence,
                 'pages': results,
                 'total_pages': total_pages,
-                'successful_pages': successful_pages,
-                'engine': 'simple_fast_ocr',
+                'successful_pages': len([r for r in results if r and r.get('text', '').strip()]),
+                'engine': engine,
                 'processing_time': processing_time
             }
+            
+            # Add Document AI insights if available
+            if document_ai_result:
+                result['document_ai_analysis'] = {
+                    'document_type': document_ai_result.get('document_type', 'unknown'),
+                    'form_fields_count': len(document_ai_result.get('form_fields', [])),
+                    'entities_count': len(document_ai_result.get('entities', [])),
+                    'tables_count': len(document_ai_result.get('tables', [])),
+                    'is_structured_document': document_ai_result.get('structured_data', {}).get('has_structured_content', False)
+                }
+            
+            return result
             
         finally:
             try:

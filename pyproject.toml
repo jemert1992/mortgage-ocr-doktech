@@ -23,4 +23,5 @@ dependencies = [
     "google-genai>=1.32.0",
     "google-cloud-language>=2.17.2",
     "google-cloud-translate>=3.21.1",
+    "google-cloud-documentai>=3.5.0",
 ]
