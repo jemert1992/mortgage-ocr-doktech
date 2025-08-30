@@ -11,6 +11,7 @@ from PIL import Image
 import pytesseract
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from services.pdf_service import PDFService
+from services.progress_service import ProgressService
 from app import app, db
 from models import Document
 
@@ -20,6 +21,14 @@ class SimpleFastOCRService:
     def __init__(self):
         self.logger = logging.getLogger(__name__)
         self.pdf_service = PDFService()
+        self.progress_service = ProgressService()
+    
+    def _update_progress(self, doc_id, percentage, stage, message, total_pages=None, current_page=None, extracted_text=None):
+        """Helper method to update document progress reliably"""
+        return self.progress_service.update_progress(
+            doc_id, percentage, stage, message, 
+            total_pages, current_page, extracted_text
+        )
         
     def process_document_simple_fast(self, document) -> Dict[str, Any]:
         """Simple fast OCR - just get the text out quickly"""
@@ -31,16 +40,8 @@ class SimpleFastOCRService:
         os.makedirs(temp_dir, exist_ok=True)
         
         try:
-            # Fast PDF conversion
-            with app.app_context():
-                # Re-fetch document in this context
-                doc = Document.query.get(document.id)
-                if doc:
-                    doc.progress_stage = 'converting'
-                    doc.progress_percentage = 10
-                    doc.progress_message = '🔥 Fast PDF conversion...'
-                    db.session.commit()
-                    self.logger.info(f"Progress updated: {doc.progress_percentage}% - {doc.progress_message}")
+            # Update progress - SIMPLIFIED APPROACH
+            self._update_progress(document.id, 10, 'converting', '🔥 Converting PDF to images...')
             
             # Convert at low DPI for speed
             image_paths = self.pdf_service.convert_pdf_to_images(document.file_path, temp_dir, dpi=100)
@@ -48,36 +49,11 @@ class SimpleFastOCRService:
             
             self.logger.info(f"🔥 SIMPLE OCR: {total_pages} pages - text extraction only!")
             
-            with app.app_context():
-                # Re-fetch document in this context
-                doc = Document.query.get(document.id)
-                if doc:
-                    doc.total_pages = total_pages
-                    doc.progress_percentage = 20
-                    doc.progress_message = f'🔥 Simple OCR: extracting text from {total_pages} pages...'
-                    db.session.commit()
-                    self.logger.info(f"Progress updated: {doc.progress_percentage}% - {doc.progress_message}")
+            # Update progress
+            self._update_progress(document.id, 20, 'OCR', f'📖 Reading {total_pages} pages...', total_pages=total_pages)
             
-            # Try Document AI for enhanced analysis first
+            # Skip Document AI - user just wants simple OCR
             document_ai_result = None
-            try:
-                from services.document_ai_service import DocumentAIService
-                doc_ai_service = DocumentAIService()
-                
-                with app.app_context():
-                    # Re-fetch document in this context
-                    doc = Document.query.get(document.id)
-                    if doc:
-                        doc.progress_message = f'🤖 Analyzing document structure with Document AI...'
-                        doc.progress_percentage = 25
-                        db.session.commit()
-                        self.logger.info(f"Progress updated: {doc.progress_percentage}% - Document AI")
-                
-                document_ai_result = doc_ai_service.process_document(document.file_path)
-                self.logger.info(f"✨ Document AI analysis complete: {document_ai_result.get('engine', 'unknown')}")
-                
-            except Exception as e:
-                self.logger.warning(f"Document AI analysis failed, continuing with simple OCR: {str(e)}")
             
             # Simple parallel OCR - just get text
             results = self._simple_parallel_ocr(image_paths, document, total_pages)
@@ -123,15 +99,8 @@ class SimpleFastOCRService:
                 engine = 'simple_fast_ocr'
             
             # Update completion
-            with app.app_context():
-                # Re-fetch document in this context
-                doc = Document.query.get(document.id)
-                if doc:
-                    doc.progress_percentage = 100
-                    doc.progress_message = f'🔥 Simple OCR complete! ({processing_time:.1f}s)'
-                    doc.extracted_text = combined_text[:50000]  # Store first 50k chars
-                    db.session.commit()
-                    self.logger.info(f"OCR COMPLETE: Document {document.id} - {processing_time:.1f}s")
+            self._update_progress(document.id, 100, 'complete', f'✅ OCR Complete! Read {len([r for r in results if r and r.get("text", "").strip()])} pages in {processing_time:.1f}s', extracted_text=combined_text[:50000])
+            self.logger.info(f"OCR COMPLETE: Document {document.id} - {processing_time:.1f}s")
             
             result = {
                 'text': combined_text,
@@ -200,22 +169,19 @@ class SimpleFastOCRService:
                     results[page_num - 1] = result
                     completed += 1
                     
-                    # Update progress for every page as requested
+                    # Update progress for every page
                     progress_percent = 30 + (completed * 70 / total_pages)  # 30% to 100%
-                    with app.app_context():
-                        # CRITICAL: Re-fetch document in this context
-                        doc = Document.query.get(document.id)
-                        if doc:
-                            doc.progress_stage = 'OCR'
-                            doc.progress_percentage = int(progress_percent)
-                            doc.progress_message = f"Processing page {completed} of {total_pages}"
-                            doc.current_page = completed
-                            doc.total_pages = total_pages
-                            db.session.commit()
-                            
-                            # Log every 10 pages to confirm it's working
-                            if completed % 10 == 0 or completed == total_pages:
-                                self.logger.info(f"OCR Progress: {completed}/{total_pages} pages - {int(progress_percent)}%")
+                    
+                    # Update every 5 pages to avoid too many DB updates
+                    if completed % 5 == 0 or completed == total_pages:
+                        self._update_progress(
+                            document.id, 
+                            int(progress_percent), 
+                            'OCR', 
+                            f"📖 Reading page {completed} of {total_pages}",
+                            total_pages=total_pages,
+                            current_page=completed
+                        )
                             
                 except Exception as e:
                     self.logger.warning(f"Page {page_num} failed: {e}")

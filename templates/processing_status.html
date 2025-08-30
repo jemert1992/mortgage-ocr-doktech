@@ -355,6 +355,15 @@ function updateProcessingStatus() {
 
 function updateUI(docData) {
     try {
+        // Debug log to see what we're getting
+        console.log('Progress Update:', {
+            percentage: docData.progress_percentage,
+            stage: docData.progress_stage,
+            message: docData.progress_message,
+            current_page: docData.current_page,
+            total_pages: docData.total_pages
+        });
+        
         // Update progress bar
         const progressBar = document.getElementById('progressBar');
         const progressPercentage = document.getElementById('progressPercentage');

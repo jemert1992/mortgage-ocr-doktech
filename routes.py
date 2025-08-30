@@ -178,23 +178,46 @@ def get_document_status_alt(document_id):
 def background_process_document(doc_id):
     """Background document processing with simple fast OCR"""
     try:
+        # Use progress service for reliable updates
+        from services.progress_service import ProgressService
+        progress_service = ProgressService()
+        
+        # Get document info (not using app context yet)
         with app.app_context():
             document = Document.query.get(doc_id)
             if not document:
                 app.logger.error(f"Document {doc_id} not found!")
                 return
-            
-            # 🔥 SIMPLE FAST OCR PROCESSING
-            app.logger.info(f"🔥 Starting simple fast OCR for document {doc_id}")
-            
-            # Use simple fast OCR service
-            from services.simple_fast_ocr_service import SimpleFastOCRService
-            simple_service = SimpleFastOCRService()
-            
-            # Just extract text quickly - skip all AI analysis
-            ocr_result = simple_service.process_document_simple_fast(document)
-            
-            # Re-fetch document after OCR processing to update it
+            doc_info = {
+                'id': document.id,
+                'file_path': document.file_path,
+                'original_filename': document.original_filename
+            }
+        
+        # Update progress - starting
+        progress_service.update_progress(doc_id, 5, 'initializing', '🚀 Starting OCR processing...')
+        
+        # 🔥 SIMPLE FAST OCR PROCESSING
+        app.logger.info(f"🔥 Starting simple fast OCR for document {doc_id}")
+        
+        # Use simple fast OCR service
+        from services.simple_fast_ocr_service import SimpleFastOCRService
+        simple_service = SimpleFastOCRService()
+        
+        # Create a simple document object for the service
+        class SimpleDoc:
+            def __init__(self, doc_id, file_path, original_filename):
+                self.id = doc_id
+                self.file_path = file_path
+                self.original_filename = original_filename
+        
+        simple_doc = SimpleDoc(doc_info['id'], doc_info['file_path'], doc_info['original_filename'])
+        
+        # Just extract text quickly - skip all AI analysis
+        ocr_result = simple_service.process_document_simple_fast(simple_doc)
+        
+        # Update document with results using app context
+        with app.app_context():
             document = Document.query.get(doc_id)
             if not document:
                 return
