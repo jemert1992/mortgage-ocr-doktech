@@ -1,0 +1,81 @@
+Absolutely. Here are step-by-step debugging and repair instructions for your Replit NoteTaker app’s broken document processing pipeline. This will get you real error messages and let you identify where the system is failing, so you can get your OCR/text extraction working as intended.
+
+1. Enable Real Logging and Error Display
+Open your app.py and services/ocr_service.py (and/or simple_fast_ocr_service.py).
+
+Make sure every step in your document processing code logs all exceptions and key steps (using print, logging.debug, logging.error, or even flash() for Flask).
+
+python
+try:
+    # ...existing code...
+except Exception as e:
+    print(f"OCR processing failed: {str(e)}")
+    logging.error(f"OCR processing failed: {str(e)}")
+    raise  # re-raise so it shows up in Replit logs
+Run your app and watch the Replit Shell/console tab! Any problem will spit an error here.
+
+2. Test with a Tiny Document
+Upload a very small PDF (one page, two words).
+
+Watch the console for any Python errors, traceback, or permission errors the moment you upload and try to process.
+
+3. Check the Uploads Directory
+In shell or the Replit “Files” tab, make sure the uploads folder actually exists and your Flask config points there:
+
+python
+app.config['UPLOAD_FOLDER'] = os.path.join(os.getcwd(), 'uploads')
+If missing, create it:
+
+bash
+mkdir uploads
+Make sure it’s writable:
+
+bash
+chmod 777 uploads
+4. Check Dependencies
+In the Shell run (to catch missing or broken packages):
+
+bash
+pip install pillow pytesseract flask flask_sqlalchemy
+Ensure tesseract is available in the Replit environment. You may need to add a Replit "Nix" package for tesseract-ocr, or it must be available at /usr/bin/tesseract.
+
+5. Inspect the Document Processing Flow
+In your routes.py or wherever you trigger OCR (“process_document” etc.), add LOGS:
+
+python
+print("Starting OCR on file:", document.file_path)
+and after each major step:
+
+python
+print("Finished PDF->Image conversion.")
+print("Starting OCR per page...")
+print("OCR result:", ocr_text[:200])
+Re-run with a test PDF until you see these logs (or an error).
+
+6. Add Simple Error Propagation to Frontend
+Right after catching exceptions, update your document status in the DB or JSON so it shows an “Error” message on the UI—super helpful so users know it died instead of being “stuck.”
+
+7. Try a Pure OCR Script in Shell
+If you keep getting nowhere, just run this in your Replit Shell (see if the bare OCR setup works at all):
+
+python
+from PIL import Image
+import pytesseract
+
+img = Image.open('uploads/test_page.jpg')  # put a test image here manually
+text = pytesseract.image_to_string(img)
+print(text)
+If this fails, it’s an environment or permissions problem (not your Flask app).
+
+8. If You Get “signal only works in main thread…”
+This means Tesseract is being called from a Python thread or worker pool child. You may need to refactor your OCR call out of parallel/async and into the main thread (start simple, no threadpools until base case works).
+
+9. Final Sanity Checklist
+Confirm file uploads, paths, and extensions are all handled correctly (no missing/invalid files).
+
+Confirm you see in your logs something like “processing <file> page 1” and at the end, actual extracted text.
+
+10. Iterate and Make the Errors Visible
+Fix any problems as your logs reveal them.
+
+When you get working logs and at least something out of OCR, move to threading or AI enhancements.
