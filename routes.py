@@ -150,6 +150,24 @@ def get_document_status(document_id):
         }
     })
 
+@app.route('/get_document_status/<int:document_id>')
+@login_required
+def get_document_status_alt(document_id):
+    """Alternative API endpoint as requested by user"""
+    doc = Document.query.get_or_404(document_id)
+    
+    # Check permissions
+    if doc.uploaded_by != current_user.id and not current_user.has_permission(UserRole.MANAGER):
+        return jsonify({'error': 'Access denied'}), 403
+    
+    return jsonify({
+        "progress_percentage": doc.progress_percentage,
+        "progress_stage": doc.progress_stage,
+        "progress_message": doc.progress_message,
+        "status": doc.status.value if doc.status else 'unknown',
+        "error": getattr(doc, "error_message", ""),
+    })
+
 def background_process_document(doc_id):
     """Background document processing with simple fast OCR"""
     try:

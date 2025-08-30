@@ -129,14 +129,15 @@ class SimpleFastOCRService:
                     results[page_num - 1] = result
                     completed += 1
                     
-                    # Update progress every 10 pages
-                    if completed % 10 == 0:
-                        progress_percent = 20 + (completed / total_pages) * 75
-                        with app.app_context():
-                            document.progress_stage = 'simple_ocr'
-                            document.progress_percentage = int(progress_percent)
-                            document.progress_message = f'🔥 Simple OCR: {completed}/{total_pages} pages extracted'
-                            db.session.commit()
+                    # Update progress for every page as requested
+                    progress_percent = 10 + (completed * 90 / total_pages)  # 10% after upload, 100% at end
+                    with app.app_context():
+                        document.progress_stage = 'OCR'
+                        document.progress_percentage = int(progress_percent)
+                        document.progress_message = f"Processing page {completed} of {total_pages}"
+                        document.current_page = completed
+                        document.total_pages = total_pages
+                        db.session.commit()
                             
                 except Exception as e:
                     self.logger.warning(f"Page {page_num} failed: {e}")

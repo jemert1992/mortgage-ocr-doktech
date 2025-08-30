@@ -272,7 +272,7 @@ document.addEventListener('DOMContentLoaded', function() {
         progressBar.className = 'progress-bar progress-bar-striped progress-bar-animated bg-info';
         
         const pollInterval = setInterval(() => {
-            fetch(`/api/document/${documentId}/progress`, {
+            fetch(`/get_document_status/${documentId}`, {
                 credentials: 'same-origin'  // Include session cookies
             })
                 .then(response => response.json())
@@ -306,25 +306,30 @@ document.addEventListener('DOMContentLoaded', function() {
         const stageMessages = {
             'uploaded': '🚀 Initializing processing...',
             'converting': '📄 Converting PDF to images...',
-            'ocr_processing': '🔍 Running OCR analysis...',
+            'OCR': '🔍 Running OCR analysis...',
             'ai_analysis': '🤖 AI analyzing document...',
             'complete': '✅ Processing complete!'
         };
         
+        // Handle the direct response format from /get_document_status
+        const progress_percentage = data.progress_percentage || 0;
+        const progress_stage = data.progress_stage || 'uploaded';
+        const progress_message = data.progress_message || '';
+        
         // Update stage - use custom message if available, otherwise default
-        if (data.progress_message && data.progress_message.length > 0) {
-            progressStage.textContent = data.progress_message;
+        if (progress_message && progress_message.length > 0) {
+            progressStage.textContent = progress_message;
         } else {
-            progressStage.textContent = stageMessages[data.progress_stage] || data.progress_stage;
+            progressStage.textContent = stageMessages[progress_stage] || progress_stage;
         }
         
         // Update progress bar with smooth animation
-        progressBar.style.width = Math.round(data.progress_percentage) + '%';
-        progressPercent.textContent = Math.round(data.progress_percentage) + '%';
+        progressBar.style.width = Math.round(progress_percentage) + '%';
+        progressPercent.textContent = Math.round(progress_percentage) + '%';
         
         // Update detailed message
-        if (data.progress_message && data.progress_message !== progressStage.textContent) {
-            progressMessage.textContent = data.progress_message;
+        if (progress_message && progress_message !== progressStage.textContent) {
+            progressMessage.textContent = progress_message;
             progressMessage.style.display = 'block';
         } else {
             progressMessage.style.display = 'none';
