@@ -24,7 +24,15 @@ def index():
                             .order_by(Document.created_at.desc())\
                             .limit(10).all()
     
-    return render_template('index.html', documents=documents)
+    # Create simple stats
+    stats = {
+        'total_documents': len(documents),
+        'processing_documents': len([d for d in documents if d.status == DocumentStatus.PROCESSING]),
+        'completed_documents': len([d for d in documents if d.status == DocumentStatus.VALIDATED]),
+        'failed_documents': len([d for d in documents if d.status == DocumentStatus.ERROR])
+    }
+    
+    return render_template('index.html', documents=documents, stats=stats)
 
 @app.route('/upload', methods=['GET', 'POST'])
 @login_required
