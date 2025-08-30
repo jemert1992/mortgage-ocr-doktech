@@ -162,7 +162,7 @@
                     <i data-feather="clipboard" class="me-2"></i>Validation Tasks
                 </h5>
                 {% if current_user.has_permission(current_user.role.__class__.ANALYST) %}
-                <a href="{{ url_for('validation_dashboard') }}" class="btn btn-outline-primary btn-sm">
+                <a href="{{ url_for('index') }}" class="btn btn-outline-primary btn-sm">
                     View All
                 </a>
                 {% endif %}
@@ -185,7 +185,7 @@
                             <small class="text-muted">{{ task.created_at.strftime('%m/%d') }}</small>
                             {% if current_user.has_permission(current_user.role.__class__.ANALYST) %}
                             <div class="mt-1">
-                                <a href="{{ url_for('validation_task', task_id=task.id) }}" class="btn btn-outline-primary btn-xs">
+                                <a href="{{ url_for('view_document', doc_id=task.document.id) }}" class="btn btn-outline-primary btn-xs">
                                     Start
                                 </a>
                             </div>
@@ -216,12 +216,12 @@
                         <i data-feather="upload" class="me-2"></i>Upload Document
                     </a>
                     {% if current_user.has_permission(current_user.role.__class__.ANALYST) %}
-                    <a href="{{ url_for('validation_dashboard') }}" class="btn btn-outline-secondary">
+                    <a href="{{ url_for('index') }}" class="btn btn-outline-secondary">
                         <i data-feather="check-circle" class="me-2"></i>Review Tasks
                     </a>
                     {% endif %}
                     {% if current_user.has_permission(current_user.role.__class__.MANAGER) %}
-                    <a href="{{ url_for('audit_dashboard') }}" class="btn btn-outline-secondary">
+                    <a href="{{ url_for('index') }}" class="btn btn-outline-secondary">
                         <i data-feather="shield" class="me-2"></i>Audit Trail
                     </a>
                     {% endif %}

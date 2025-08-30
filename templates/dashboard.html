@@ -165,7 +165,7 @@
                     <i data-feather="clipboard" class="me-2"></i>Validation Tasks
                 </h5>
                 {% if current_user.has_permission(current_user.role.__class__.ANALYST) %}
-                <a href="{{ url_for('validation_dashboard') }}" class="btn btn-outline-primary btn-sm">
+                <a href="{{ url_for('index') }}" class="btn btn-outline-primary btn-sm">
                     View All
                 </a>
                 {% endif %}
@@ -219,12 +219,12 @@
                         <i data-feather="upload" class="me-2"></i>Upload Document
                     </a>
                     {% if current_user.has_permission(current_user.role.__class__.ANALYST) %}
-                    <a href="{{ url_for('validation_dashboard') }}" class="btn btn-outline-secondary">
+                    <a href="{{ url_for('index') }}" class="btn btn-outline-secondary">
                         <i data-feather="check-circle" class="me-2"></i>Review Tasks
                     </a>
                     {% endif %}
                     {% if current_user.has_permission(current_user.role.__class__.MANAGER) %}
-                    <a href="{{ url_for('audit_dashboard') }}" class="btn btn-outline-secondary">
+                    <a href="{{ url_for('index') }}" class="btn btn-outline-secondary">
                         <i data-feather="shield" class="me-2"></i>Audit Trail
                     </a>
                     {% endif %}
