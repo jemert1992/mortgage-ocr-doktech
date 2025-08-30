@@ -10,5 +10,5 @@ from services.ai_service import AIService
 from services.audit_service import AuditService
 from services.validation_service import ValidationService
 from services.document_dna_service import DocumentDNAService
-from auth import require_permission
+# from auth import require_permission  # Not implemented yet
 import logging
