@@ -328,75 +328,105 @@ function updateProcessingStatus() {
     if (isProcessingComplete) return;
     
     fetch(`/api/document/${documentId}/status`)
-        .then(response => response.json())
+        .then(response => {
+            if (!response.ok) {
+                throw new Error(`HTTP ${response.status}`);
+            }
+            return response.json();
+        })
         .then(data => {
-            if (data.success) {
+            if (data && data.success) {
                 updateUI(data.document);
                 
                 if (data.document.status === 'ai_analyzed' || data.document.status === 'validated') {
                     completeProcessing();
                 }
             } else {
-                showError(data.error || 'Unknown error occurred');
+                showError(data?.error || 'Unknown error occurred');
             }
         })
         .catch(error => {
-            console.error('Status update error:', error);
+            console.log('Status update error (will retry):', error);
+            // Continue updating - this is expected during processing
         });
 }
 
 function updateUI(docData) {
-    // Update progress bar
-    const progressBar = document.getElementById('progressBar');
-    const progressPercentage = document.getElementById('progressPercentage');
-    const percentage = docData.progress_percentage || 0;
-    
-    progressBar.style.width = percentage + '%';
-    progressPercentage.textContent = percentage + '%';
-    
-    // Update stage indicators
-    updateStageIndicators(docData.progress_stage);
-    
-    // Update statistics
-    document.getElementById('currentPage').textContent = docData.current_page || 0;
-    document.getElementById('totalPages').textContent = docData.total_pages || '?';
-    
-    // Update processing message
-    document.getElementById('statusMessage').textContent = docData.progress_message || 'Processing...';
-    
-    // Update time elapsed and ETA
-    updateTimers(docData);
+    try {
+        // Update progress bar
+        const progressBar = document.getElementById('progressBar');
+        const progressPercentage = document.getElementById('progressPercentage');
+        const percentage = docData.progress_percentage || 0;
+        
+        if (progressBar && progressPercentage) {
+            progressBar.style.width = percentage + '%';
+            progressPercentage.textContent = percentage + '%';
+        }
+        
+        // Update stage indicators
+        updateStageIndicators(docData.progress_stage);
+        
+        // Update statistics
+        const currentPageEl = document.getElementById('currentPage');
+        const totalPagesEl = document.getElementById('totalPages');
+        const statusMessageEl = document.getElementById('statusMessage');
+        
+        if (currentPageEl) currentPageEl.textContent = docData.current_page || 0;
+        if (totalPagesEl) totalPagesEl.textContent = docData.total_pages || '?';
+        if (statusMessageEl) statusMessageEl.textContent = docData.progress_message || 'Processing...';
+        
+        // Update time elapsed and ETA
+        updateTimers(docData);
+    } catch (error) {
+        console.log('UI update error (non-critical):', error);
+    }
 }
 
 function updateStageIndicators(currentStage) {
-    const stages = ['upload', 'convert', 'ocr', 'ai', 'complete'];
-    const currentStageIndex = stages.indexOf(stageMap[currentStage] || 'upload');
-    
-    stages.forEach((stage, index) => {
-        const stageElement = document.getElementById(`stage-${stage}`);
-        stageElement.className = 'stage';
+    try {
+        const stages = ['upload', 'convert', 'ocr', 'ai', 'complete'];
+        const currentStageIndex = stages.indexOf(stageMap[currentStage] || 'upload');
         
-        if (index < currentStageIndex) {
-            stageElement.classList.add('completed');
-        } else if (index === currentStageIndex) {
-            stageElement.classList.add('active');
-        } else {
-            stageElement.classList.add('pending');
-        }
-    });
+        stages.forEach((stage, index) => {
+            const stageElement = document.getElementById(`stage-${stage}`);
+            if (stageElement) {
+                stageElement.className = 'stage';
+                
+                if (index < currentStageIndex) {
+                    stageElement.classList.add('completed');
+                } else if (index === currentStageIndex) {
+                    stageElement.classList.add('active');
+                } else {
+                    stageElement.classList.add('pending');
+                }
+            }
+        });
+    } catch (error) {
+        console.log('Stage indicator error (non-critical):', error);
+    }
 }
 
 function updateTimers(docData) {
-    const now = new Date();
-    const elapsed = Math.floor((now - startTime) / 1000);
-    const elapsedDisplay = formatTime(elapsed);
-    document.getElementById('processingTime').textContent = elapsedDisplay;
-    
-    // Calculate ETA based on progress
-    if (docData.progress_percentage > 0) {
-        const totalEstimated = (elapsed / docData.progress_percentage) * 100;
-        const remaining = Math.max(0, totalEstimated - elapsed);
-        document.getElementById('estimatedTime').textContent = formatTime(remaining);
+    try {
+        const now = new Date();
+        const elapsed = Math.floor((now - startTime) / 1000);
+        const elapsedDisplay = formatTime(elapsed);
+        
+        const processingTimeEl = document.getElementById('processingTime');
+        const estimatedTimeEl = document.getElementById('estimatedTime');
+        
+        if (processingTimeEl) {
+            processingTimeEl.textContent = elapsedDisplay;
+        }
+        
+        // Calculate ETA based on progress
+        if (docData.progress_percentage > 0 && estimatedTimeEl) {
+            const totalEstimated = (elapsed / docData.progress_percentage) * 100;
+            const remaining = Math.max(0, totalEstimated - elapsed);
+            estimatedTimeEl.textContent = formatTime(remaining);
+        }
+    } catch (error) {
+        console.log('Timer update error (non-critical):', error);
     }
 }
 
