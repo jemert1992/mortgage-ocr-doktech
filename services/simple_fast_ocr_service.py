@@ -1,0 +1,150 @@
+"""
+SIMPLE FAST OCR SERVICE
+Just extract text - no AI, no analysis, no complexity
+"""
+
+import os
+import time
+import logging
+from typing import List, Dict, Any
+from PIL import Image
+import pytesseract
+from concurrent.futures import ThreadPoolExecutor, as_completed
+from services.pdf_service import PDFService
+from app import app, db
+from models import Document
+
+class SimpleFastOCRService:
+    """Simple, fast OCR - just extract text, nothing else"""
+    
+    def __init__(self):
+        self.logger = logging.getLogger(__name__)
+        self.pdf_service = PDFService()
+        
+    def process_document_simple_fast(self, document) -> Dict[str, Any]:
+        """Simple fast OCR - just get the text out quickly"""
+        
+        self.logger.info(f"🔥 SIMPLE FAST OCR: {document.original_filename}")
+        start_time = time.time()
+        
+        temp_dir = f"/tmp/simple_pdf_{document.id}"
+        os.makedirs(temp_dir, exist_ok=True)
+        
+        try:
+            # Fast PDF conversion
+            with app.app_context():
+                document.progress_stage = 'converting'
+                document.progress_percentage = 10
+                document.progress_message = '🔥 Fast PDF conversion...'
+                db.session.commit()
+            
+            # Convert at low DPI for speed
+            image_paths = self.pdf_service.convert_pdf_to_images(document.file_path, temp_dir, dpi=100)
+            total_pages = len(image_paths)
+            
+            self.logger.info(f"🔥 SIMPLE OCR: {total_pages} pages - text extraction only!")
+            
+            with app.app_context():
+                document.total_pages = total_pages
+                document.progress_percentage = 20
+                document.progress_message = f'🔥 Simple OCR: extracting text from {total_pages} pages...'
+                db.session.commit()
+            
+            # Simple parallel OCR - just get text
+            results = self._simple_parallel_ocr(image_paths, document, total_pages)
+            
+            processing_time = time.time() - start_time
+            self.logger.info(f"🔥 SIMPLE OCR complete in {processing_time:.1f} seconds!")
+            
+            # Just combine the text - no fancy processing
+            all_text = []
+            successful_pages = 0
+            
+            for i, result in enumerate(results):
+                if result and result.get('text', '').strip():
+                    all_text.append(f"=== PAGE {i+1} ===\n{result['text']}")
+                    successful_pages += 1
+            
+            combined_text = "\n\n--- PAGE BREAK ---\n\n".join(all_text)
+            
+            # Update completion
+            with app.app_context():
+                document.progress_percentage = 100
+                document.progress_message = f'🔥 Simple OCR complete! ({processing_time:.1f}s, {successful_pages} pages)'
+                document.extracted_text = combined_text[:50000]  # Store first 50k chars
+                db.session.commit()
+            
+            return {
+                'text': combined_text,
+                'confidence': 0.8,  # Simple confidence
+                'pages': results,
+                'total_pages': total_pages,
+                'successful_pages': successful_pages,
+                'engine': 'simple_fast_ocr',
+                'processing_time': processing_time
+            }
+            
+        finally:
+            try:
+                import shutil
+                shutil.rmtree(temp_dir, ignore_errors=True)
+            except:
+                pass
+    
+    def _simple_parallel_ocr(self, image_paths: List[str], document, total_pages: int) -> List[Dict[str, Any]]:
+        """Simple parallel OCR - just extract text quickly"""
+        
+        def extract_text_simple(args):
+            image_path, page_num = args
+            try:
+                # Super simple OCR - fastest settings
+                text = pytesseract.image_to_string(Image.open(image_path), config='--psm 1 --oem 3')
+                return {
+                    'text': text,
+                    'page_number': page_num,
+                    'confidence': 0.8 if text.strip() else 0.1
+                }
+            except Exception as e:
+                return {
+                    'text': '',
+                    'page_number': page_num,
+                    'confidence': 0.0,
+                    'error': str(e)
+                }
+        
+        # Process with moderate parallelism (not too aggressive)
+        max_workers = min(6, len(image_paths))
+        page_args = [(image_paths[i], i + 1) for i in range(len(image_paths))]
+        
+        results = [None] * len(image_paths)
+        completed = 0
+        
+        with ThreadPoolExecutor(max_workers=max_workers) as executor:
+            future_to_page = {executor.submit(extract_text_simple, args): args[1] for args in page_args}
+            
+            for future in as_completed(future_to_page):
+                page_num = future_to_page[future]
+                try:
+                    result = future.result()
+                    results[page_num - 1] = result
+                    completed += 1
+                    
+                    # Update progress every 10 pages
+                    if completed % 10 == 0:
+                        progress_percent = 20 + (completed / total_pages) * 75
+                        with app.app_context():
+                            document.progress_stage = 'simple_ocr'
+                            document.progress_percentage = int(progress_percent)
+                            document.progress_message = f'🔥 Simple OCR: {completed}/{total_pages} pages extracted'
+                            db.session.commit()
+                            
+                except Exception as e:
+                    self.logger.warning(f"Page {page_num} failed: {e}")
+                    results[page_num - 1] = {
+                        'text': '',
+                        'page_number': page_num,
+                        'confidence': 0.0,
+                        'error': str(e)
+                    }
+        
+        return results
