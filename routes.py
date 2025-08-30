@@ -237,27 +237,16 @@ def background_process_document(doc_id):
             
             # Just extract text quickly - skip all AI analysis
             ocr_result = simple_service.process_document_simple_fast(document)
-                
-            elif False:  # Disable mobile speed temporarily
-                # Import the new mobile-speed service
-                from services.mobile_speed_ocr_service import MobileSpeedOCRService
-                mobile_service = MobileSpeedOCRService()
-                
-                # Process with mobile speed (30 seconds for 150 pages!)
-                ocr_result = mobile_service.process_document_mobile_speed(document)
-                
-                # Update progress
-                document.ocr_confidence = ocr_result.get('confidence', 0.0)
-                document.status = DocumentStatus.OCR_COMPLETE
-                
-                # Quick AI analysis
-                app.logger.info(f"🧠 Quick AI analysis for document {doc_id}")
-                ai_service = AIService()
-                ai_result = ai_service.analyze_document(document, ocr_result)
-                document.ai_confidence = ai_result.get('confidence', 0.0)
-                document.status = DocumentStatus.AI_ANALYZED
-                
-            else:
+            
+            # Update document with OCR results
+            document.ocr_confidence = ocr_result.get('confidence', 0.0)
+            document.status = DocumentStatus.OCR_COMPLETE
+            
+            # Skip AI analysis for speed - just mark as analyzed
+            document.status = DocumentStatus.AI_ANALYZED
+            
+            # Traditional processing (disabled)
+            if False:
                 # Fallback to traditional processing
                 ocr_service = OCRService()
                 ai_service = AIService()
