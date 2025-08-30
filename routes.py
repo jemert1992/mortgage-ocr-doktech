@@ -249,7 +249,16 @@ def background_process_document(doc_id):
             # Complete processing
             document.status = DocumentStatus.VALIDATED
             document.progress_percentage = 100
-            document.progress_message = '🔥 Simple fast OCR complete!'
+            
+            # Update progress message with requirements found
+            requirements_info = ocr_result.get('requirements', {})
+            requirements_count = requirements_info.get('total_requirements', 0)
+            
+            if requirements_count > 0:
+                document.progress_message = f'⚡ Complete! {requirements_count} lender requirements found and saved'
+            else:
+                document.progress_message = '⚡ Lightning OCR complete!'
+            
             document.updated_at = datetime.utcnow()
             db.session.commit()
         

@@ -105,6 +105,13 @@ class LightningFastOCRService:
                 combined_text, document.id
             )
             
+            # Save requirements to database
+            self.progress_service.update_progress(
+                document.id, 98, 'saving', '💾 Saving requirements to database...'
+            )
+            
+            requirements_saved = self._save_requirements_to_database(document, requirements_result)
+            
             processing_time = time.time() - start_time
             
             # Update with final results including requirements
@@ -146,3 +153,42 @@ class LightningFastOCRService:
     def _process_with_vision_api(self, image_path: str) -> Dict[str, Any]:
         """Process single image with Google Vision API"""
         return self.vision_service.extract_text_from_image(image_path)
+    
+    def _save_requirements_to_database(self, document, requirements_result: Dict[str, Any]) -> int:
+        """Save extracted requirements to database"""
+        try:
+            from app import db
+            from models import RequirementExtraction
+            
+            saved_count = 0
+            
+            if requirements_result.get('success') and requirements_result.get('all_requirements'):
+                for req in requirements_result['all_requirements']:
+                    # Create RequirementExtraction record
+                    extraction = RequirementExtraction(
+                        document_id=document.id,
+                        requirement_type=req.get('requirement_type', 'General'),
+                        requirement_text=req.get('text', ''),
+                        context=f"Found in section: {req.get('section_title', 'Unknown')}",
+                        confidence_score=0.95,  # High confidence for pattern-matched requirements
+                        extraction_method='pattern_matching',
+                        page_number=req.get('page_number'),
+                        bounding_box=None
+                    )
+                    
+                    db.session.add(extraction)
+                    saved_count += 1
+                
+                # Save all at once
+                db.session.commit()
+                self.logger.info(f"💾 Saved {saved_count} requirements to database")
+                
+            return saved_count
+            
+        except Exception as e:
+            self.logger.error(f"Failed to save requirements to database: {str(e)}")
+            try:
+                db.session.rollback()
+            except:
+                pass
+            return 0
