@@ -155,40 +155,43 @@ class LightningFastOCRService:
         return self.vision_service.extract_text_from_image(image_path)
     
     def _save_requirements_to_database(self, document, requirements_result: Dict[str, Any]) -> int:
-        """Save extracted requirements to database"""
+        """Save extracted requirements to database with proper app context"""
         try:
-            from app import db
+            from app import app, db
             from models import RequirementExtraction
             
             saved_count = 0
             
-            if requirements_result.get('success') and requirements_result.get('all_requirements'):
-                for req in requirements_result['all_requirements']:
-                    # Create RequirementExtraction record
-                    extraction = RequirementExtraction(
-                        document_id=document.id,
-                        requirement_type=req.get('requirement_type', 'General'),
-                        requirement_text=req.get('text', ''),
-                        context=f"Found in section: {req.get('section_title', 'Unknown')}",
-                        confidence_score=0.95,  # High confidence for pattern-matched requirements
-                        extraction_method='pattern_matching',
-                        page_number=req.get('page_number'),
-                        bounding_box=None
-                    )
+            # Use app context for database operations in background thread
+            with app.app_context():
+                if requirements_result.get('success') and requirements_result.get('all_requirements'):
+                    for req in requirements_result['all_requirements']:
+                        # Create RequirementExtraction record with required fields
+                        extraction = RequirementExtraction()
+                        extraction.document_id = document.id
+                        extraction.requirement_type = req.get('requirement_type', 'General')
+                        extraction.requirement_text = req.get('text', '')
+                        extraction.context = f"Found in section: {req.get('section_title', 'Unknown')}"
+                        extraction.confidence_score = 0.95  # High confidence for pattern-matched requirements
+                        extraction.extraction_method = 'pattern_matching'
+                        extraction.page_number = req.get('page_number')
+                        extraction.bounding_box = None
+                        
+                        db.session.add(extraction)
+                        saved_count += 1
                     
-                    db.session.add(extraction)
-                    saved_count += 1
-                
-                # Save all at once
-                db.session.commit()
-                self.logger.info(f"💾 Saved {saved_count} requirements to database")
-                
+                    # Save all at once
+                    db.session.commit()
+                    self.logger.info(f"💾 Saved {saved_count} requirements to database")
+                    
             return saved_count
             
         except Exception as e:
             self.logger.error(f"Failed to save requirements to database: {str(e)}")
             try:
-                db.session.rollback()
+                from app import app, db
+                with app.app_context():
+                    db.session.rollback()
             except:
                 pass
             return 0
