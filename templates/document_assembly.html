@@ -1,0 +1,329 @@
+{% extends "base.html" %}
+{% set title = "Document Assembly - " + document.original_filename %}
+
+{% block head %}
+<style>
+.requirement-card {
+    border-left: 4px solid var(--bs-primary);
+    transition: all 0.2s;
+}
+
+.requirement-card:hover {
+    border-left-color: var(--bs-warning);
+    box-shadow: 0 4px 8px rgba(0,0,0,0.1);
+}
+
+.page-badge {
+    background: var(--bs-info);
+    color: white;
+    padding: 2px 8px;
+    border-radius: 12px;
+    font-size: 0.75rem;
+    margin: 2px;
+    display: inline-block;
+}
+
+.fulfillment-score {
+    width: 100%;
+    height: 8px;
+    background: var(--bs-light);
+    border-radius: 4px;
+    overflow: hidden;
+}
+
+.fulfillment-bar {
+    height: 100%;
+    background: linear-gradient(90deg, var(--bs-danger) 0%, var(--bs-warning) 50%, var(--bs-success) 100%);
+    transition: width 0.3s ease;
+}
+
+.assembly-stats {
+    background: linear-gradient(135deg, var(--bs-primary), var(--bs-info));
+    color: white;
+    border-radius: 12px;
+    padding: 1.5rem;
+    margin-bottom: 2rem;
+}
+
+.page-selector {
+    max-height: 300px;
+    overflow-y: auto;
+    border: 1px solid var(--bs-border-color);
+    border-radius: 8px;
+    padding: 1rem;
+}
+
+.page-checkbox {
+    margin: 0.25rem;
+}
+
+.assembly-history {
+    background: var(--bs-light);
+    border-radius: 8px;
+    padding: 1rem;
+}
+
+.assembly-item {
+    border-bottom: 1px solid var(--bs-border-color);
+    padding: 0.75rem 0;
+}
+
+.assembly-item:last-child {
+    border-bottom: none;
+}
+
+.status-badge {
+    font-size: 0.75rem;
+    padding: 0.25rem 0.5rem;
+}
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="container-fluid">
+    <!-- Header -->
+    <div class="d-flex justify-content-between align-items-center mb-4">
+        <div>
+            <h2><i data-feather="package" class="me-2"></i>Document Assembly</h2>
+            <p class="text-muted mb-0">{{ document.original_filename }}</p>
+        </div>
+        <a href="{{ url_for('view_document', doc_id=document.id) }}" class="btn btn-outline-secondary">
+            <i data-feather="arrow-left" class="me-1"></i>Back to Document
+        </a>
+    </div>
+
+    <!-- Assembly Statistics -->
+    <div class="assembly-stats">
+        <div class="row">
+            <div class="col-md-3">
+                <h5 class="mb-1">{{ total_pages }}</h5>
+                <small>Total Pages</small>
+            </div>
+            <div class="col-md-3">
+                <h5 class="mb-1">{{ minimal_page_count }}</h5>
+                <small>Pages Needed</small>
+            </div>
+            <div class="col-md-3">
+                <h5 class="mb-1">{{ "%.1f"|format(reduction_percentage) }}%</h5>
+                <small>Size Reduction</small>
+            </div>
+            <div class="col-md-3">
+                <h5 class="mb-1">{{ requirements_by_type|length }}</h5>
+                <small>Requirement Types</small>
+            </div>
+        </div>
+    </div>
+
+    <div class="row">
+        <!-- Requirements and Page Correlations -->
+        <div class="col-lg-8">
+            <div class="card mb-4">
+                <div class="card-header">
+                    <h5 class="mb-0"><i data-feather="list" class="me-2"></i>Requirements & Page Mapping</h5>
+                </div>
+                <div class="card-body">
+                    {% if requirements_by_type %}
+                        {% for req_type, requirements in requirements_by_type.items() %}
+                        <div class="mb-4">
+                            <h6 class="text-primary mb-3">
+                                <i data-feather="folder" class="me-2"></i>{{ req_type }} Requirements ({{ requirements|length }})
+                            </h6>
+                            
+                            {% for req in requirements %}
+                            <div class="requirement-card card mb-2">
+                                <div class="card-body p-3">
+                                    <div class="d-flex justify-content-between align-items-start">
+                                        <div class="flex-grow-1">
+                                            <p class="mb-2">{{ req.requirement_text }}</p>
+                                            
+                                            {% if req.id in correlation_map %}
+                                            {% set correlation = correlation_map[req.id] %}
+                                            <div class="mb-2">
+                                                <small class="text-muted d-block mb-1">Fulfilling Pages:</small>
+                                                {% for page in correlation.fulfilling_pages %}
+                                                <span class="page-badge">Page {{ page }}</span>
+                                                {% endfor %}
+                                            </div>
+                                            
+                                            <div class="mb-1">
+                                                <small class="text-muted">Fulfillment Score: {{ "%.2f"|format(correlation.fulfillment_score) }}</small>
+                                                <div class="fulfillment-score mt-1">
+                                                    <div class="fulfillment-bar" style="width: {{ (correlation.fulfillment_score * 100)|round }}%"></div>
+                                                </div>
+                                            </div>
+                                            {% else %}
+                                            <div class="text-warning">
+                                                <small><i data-feather="alert-triangle" class="me-1"></i>No page correlation found</small>
+                                            </div>
+                                            {% endif %}
+                                        </div>
+                                        
+                                        <div class="ms-3">
+                                            <span class="badge bg-secondary">{{ "%.1f"|format(req.confidence_score * 100) }}%</span>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                            {% endfor %}
+                        </div>
+                        {% endfor %}
+                    {% else %}
+                        <div class="text-center py-4">
+                            <i data-feather="search" class="text-muted mb-2" style="width: 48px; height: 48px;"></i>
+                            <p class="text-muted">No requirements found for this document.</p>
+                        </div>
+                    {% endif %}
+                </div>
+            </div>
+        </div>
+
+        <!-- Assembly Actions -->
+        <div class="col-lg-4">
+            <!-- Create New Assembly -->
+            <div class="card mb-4">
+                <div class="card-header">
+                    <h5 class="mb-0"><i data-feather="plus-circle" class="me-2"></i>Create Assembly</h5>
+                </div>
+                <div class="card-body">
+                    <form action="{{ url_for('create_document_assembly', doc_id=document.id) }}" method="POST">
+                        <div class="mb-3">
+                            <label for="assembly_name" class="form-label">Assembly Name</label>
+                            <input type="text" class="form-control" id="assembly_name" name="assembly_name" 
+                                   value="Assembly for {{ document.original_filename }}" required>
+                        </div>
+
+                        <div class="mb-3">
+                            <label for="description" class="form-label">Description (Optional)</label>
+                            <textarea class="form-control" id="description" name="description" rows="2" 
+                                      placeholder="Brief description of this assembly..."></textarea>
+                        </div>
+
+                        <div class="mb-3">
+                            <div class="form-check">
+                                <input type="checkbox" class="form-check-input" id="include_summary" name="include_summary" checked>
+                                <label class="form-check-label" for="include_summary">
+                                    Include summary page
+                                </label>
+                            </div>
+                        </div>
+
+                        {% if minimal_pages %}
+                        <div class="mb-3">
+                            <label class="form-label">Pages to Include</label>
+                            <div class="page-selector">
+                                <div class="mb-2">
+                                    <button type="button" class="btn btn-sm btn-outline-primary" onclick="selectRecommended()">
+                                        Select Recommended ({{ minimal_page_count }} pages)
+                                    </button>
+                                    <button type="button" class="btn btn-sm btn-outline-secondary ms-1" onclick="selectAll()">
+                                        Select All ({{ total_pages }} pages)
+                                    </button>
+                                    <button type="button" class="btn btn-sm btn-outline-secondary ms-1" onclick="clearAll()">
+                                        Clear All
+                                    </button>
+                                </div>
+                                
+                                {% for page in range(1, total_pages + 1) %}
+                                <div class="page-checkbox">
+                                    <div class="form-check form-check-inline">
+                                        <input type="checkbox" class="form-check-input page-input" 
+                                               id="page_{{ page }}" name="selected_pages" value="{{ page }}"
+                                               {% if page in minimal_pages %}checked{% endif %}>
+                                        <label class="form-check-label" for="page_{{ page }}">
+                                            Page {{ page }}
+                                            {% if page in minimal_pages %}<span class="text-primary">*</span>{% endif %}
+                                        </label>
+                                    </div>
+                                </div>
+                                {% endfor %}
+                                
+                                <small class="text-muted d-block mt-2">
+                                    <span class="text-primary">*</span> Recommended pages for requirement fulfillment
+                                </small>
+                            </div>
+                        </div>
+                        {% endif %}
+
+                        <button type="submit" class="btn btn-primary w-100">
+                            <i data-feather="package" class="me-2"></i>Create Assembly
+                        </button>
+                    </form>
+                </div>
+            </div>
+
+            <!-- Assembly History -->
+            {% if existing_assemblies %}
+            <div class="card">
+                <div class="card-header">
+                    <h5 class="mb-0"><i data-feather="clock" class="me-2"></i>Assembly History</h5>
+                </div>
+                <div class="card-body">
+                    <div class="assembly-history">
+                        {% for assembly in existing_assemblies %}
+                        <div class="assembly-item">
+                            <div class="d-flex justify-content-between align-items-start">
+                                <div class="flex-grow-1">
+                                    <h6 class="mb-1">{{ assembly.assembly_name }}</h6>
+                                    {% if assembly.description %}
+                                    <p class="text-muted small mb-1">{{ assembly.description }}</p>
+                                    {% endif %}
+                                    <small class="text-muted">
+                                        {{ assembly.assembled_page_count }} pages 
+                                        ({{ "%.1f"|format(assembly.reduction_percentage) }}% reduction)
+                                    </small>
+                                </div>
+                                <div class="ms-2">
+                                    {% if assembly.assembly_status == 'completed' %}
+                                    <span class="badge bg-success status-badge">Completed</span>
+                                    <div class="mt-1">
+                                        <a href="{{ url_for('download_assembly', assembly_id=assembly.id) }}" 
+                                           class="btn btn-sm btn-outline-primary">
+                                            <i data-feather="download" class="me-1"></i>Download
+                                        </a>
+                                    </div>
+                                    {% elif assembly.assembly_status == 'processing' %}
+                                    <span class="badge bg-warning status-badge">Processing</span>
+                                    {% elif assembly.assembly_status == 'failed' %}
+                                    <span class="badge bg-danger status-badge">Failed</span>
+                                    {% else %}
+                                    <span class="badge bg-secondary status-badge">Pending</span>
+                                    {% endif %}
+                                </div>
+                            </div>
+                            <small class="text-muted">{{ assembly.created_at.strftime('%Y-%m-%d %H:%M') }}</small>
+                        </div>
+                        {% endfor %}
+                    </div>
+                </div>
+            </div>
+            {% endif %}
+        </div>
+    </div>
+</div>
+
+<script>
+function selectRecommended() {
+    // Clear all first
+    document.querySelectorAll('.page-input').forEach(input => input.checked = false);
+    
+    // Select recommended pages
+    {% for page in minimal_pages %}
+    document.getElementById('page_{{ page }}').checked = true;
+    {% endfor %}
+}
+
+function selectAll() {
+    document.querySelectorAll('.page-input').forEach(input => input.checked = true);
+}
+
+function clearAll() {
+    document.querySelectorAll('.page-input').forEach(input => input.checked = false);
+}
+
+// Initialize with recommended pages selected
+document.addEventListener('DOMContentLoaded', function() {
+    // Feather icons
+    feather.replace();
+});
+</script>
+{% endblock %}

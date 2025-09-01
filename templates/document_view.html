@@ -10,6 +10,9 @@
                 <i data-feather="file-text" class="me-2"></i>{{ document.original_filename }}
             </h1>
             <div class="d-flex gap-2">
+                <a href="{{ url_for('document_assembly', doc_id=document.id) }}" class="btn btn-primary">
+                    <i data-feather="package" class="me-1"></i>Assemble Document
+                </a>
                 <button class="btn btn-outline-primary" data-bs-toggle="modal" data-bs-target="#exportModal">
                     <i data-feather="download" class="me-1"></i>Export
                 </button>

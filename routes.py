@@ -4,12 +4,14 @@ from flask import render_template, request, redirect, url_for, jsonify, flash, c
 from flask_login import login_required, current_user
 from werkzeug.utils import secure_filename
 from app import app, db
-from models import Document, DocumentStatus, ValidationTask, User, UserRole, RequirementExtraction
+from models import Document, DocumentStatus, ValidationTask, User, UserRole, RequirementExtraction, PageCorrelation, DocumentAssembly
 from services.ocr_service import OCRService
 from services.ai_service import AIService
 from services.audit_service import AuditService
 from services.validation_service import ValidationService
 from services.document_dna_service import DocumentDNAService
+from services.document_assembly_service import DocumentAssemblyService
+from services.page_correlation_service import PageCorrelationService
 # from auth import require_permission  # Not implemented yet
 import logging
 
@@ -315,6 +317,157 @@ def view_document(doc_id):
                          requirements_by_type=requirements_by_type,
                          requirements_count=len(requirements))
 
+@app.route('/document/<int:doc_id>/assembly')
+@login_required
+def document_assembly(doc_id):
+    """Show document assembly options and page correlations"""
+    document = Document.query.get_or_404(doc_id)
+    
+    # Check permissions
+    if document.uploaded_by != current_user.id and not current_user.has_permission(UserRole.MANAGER):
+        flash('Access denied', 'error')
+        return redirect(url_for('index'))
+    
+    # Get requirements and their page correlations
+    requirements = RequirementExtraction.query.filter_by(document_id=doc_id)\
+                                             .order_by(RequirementExtraction.requirement_type, RequirementExtraction.confidence_score.desc())\
+                                             .all()
+    
+    # Get page correlations
+    page_correlations = PageCorrelation.query.filter_by(document_id=doc_id).all()
+    
+    # Create correlation mapping
+    correlation_map = {}
+    minimal_pages = set()
+    
+    for correlation in page_correlations:
+        req_id = correlation.requirement_extraction_id
+        correlation_map[req_id] = {
+            'fulfilling_pages': correlation.get_fulfilling_pages(),
+            'fulfillment_score': correlation.fulfillment_score,
+            'correlation_method': correlation.correlation_method
+        }
+        minimal_pages.update(correlation.get_fulfilling_pages())
+    
+    # Group requirements by type
+    requirements_by_type = {}
+    for req in requirements:
+        req_type = req.requirement_type or 'General'
+        if req_type not in requirements_by_type:
+            requirements_by_type[req_type] = []
+        requirements_by_type[req_type].append(req)
+    
+    # Calculate assembly statistics
+    total_pages = document.total_pages or 0
+    minimal_page_count = len(minimal_pages)
+    reduction_percentage = ((total_pages - minimal_page_count) / total_pages * 100) if total_pages > 0 else 0
+    
+    # Get existing assemblies
+    existing_assemblies = DocumentAssembly.query.filter_by(document_id=doc_id)\
+                                                .order_by(DocumentAssembly.created_at.desc())\
+                                                .all()
+    
+    return render_template('document_assembly.html',
+                         document=document,
+                         requirements_by_type=requirements_by_type,
+                         correlation_map=correlation_map,
+                         minimal_pages=sorted(list(minimal_pages)),
+                         total_pages=total_pages,
+                         minimal_page_count=minimal_page_count,
+                         reduction_percentage=reduction_percentage,
+                         existing_assemblies=existing_assemblies)
+
+@app.route('/document/<int:doc_id>/assemble', methods=['POST'])
+@login_required
+def create_document_assembly(doc_id):
+    """Create a custom document assembly"""
+    document = Document.query.get_or_404(doc_id)
+    
+    # Check permissions
+    if document.uploaded_by != current_user.id and not current_user.has_permission(UserRole.MANAGER):
+        flash('Access denied', 'error')
+        return redirect(url_for('index'))
+    
+    try:
+        # Get form data
+        assembly_name = request.form.get('assembly_name', f'Assembly for {document.original_filename}')
+        description = request.form.get('description', '')
+        include_summary = request.form.get('include_summary') == 'on'
+        selected_pages = request.form.getlist('selected_pages')
+        
+        # Convert to integers
+        if not selected_pages:
+            # Use minimal page set from correlations
+            page_correlations = PageCorrelation.query.filter_by(document_id=doc_id).all()
+            minimal_pages = set()
+            for correlation in page_correlations:
+                minimal_pages.update(correlation.get_fulfilling_pages())
+            selected_pages = sorted(list(minimal_pages))
+        else:
+            selected_pages = [int(p) for p in selected_pages]
+        
+        if not selected_pages:
+            flash('No pages selected for assembly', 'error')
+            return redirect(url_for('document_assembly', doc_id=doc_id))
+        
+        # Create assembly record
+        assembly = DocumentAssembly()
+        assembly.document_id = doc_id
+        assembly.user_id = current_user.id
+        assembly.assembly_name = assembly_name
+        assembly.description = description
+        assembly.set_pages_included(selected_pages)
+        assembly.original_page_count = document.total_pages or 0
+        assembly.assembled_page_count = len(selected_pages)
+        assembly.reduction_percentage = ((assembly.original_page_count - assembly.assembled_page_count) / assembly.original_page_count * 100) if assembly.original_page_count > 0 else 0
+        assembly.includes_summary_page = include_summary
+        assembly.assembly_status = 'processing'
+        
+        db.session.add(assembly)
+        db.session.commit()
+        
+        # Generate assembled PDF in background
+        from threading import Thread
+        thread = Thread(target=_create_assembly_file, args=(assembly.id,))
+        thread.daemon = True
+        thread.start()
+        
+        flash(f'Document assembly "{assembly_name}" started. You will be notified when complete.', 'success')
+        return redirect(url_for('document_assembly', doc_id=doc_id))
+        
+    except Exception as e:
+        app.logger.error(f"Error creating document assembly: {e}")
+        flash('Failed to create document assembly', 'error')
+        return redirect(url_for('document_assembly', doc_id=doc_id))
+
+@app.route('/assembly/<int:assembly_id>/download')
+@login_required
+def download_assembly(assembly_id):
+    """Download assembled document"""
+    assembly = DocumentAssembly.query.get_or_404(assembly_id)
+    
+    # Check permissions
+    if assembly.user_id != current_user.id and not current_user.has_permission(UserRole.MANAGER):
+        flash('Access denied', 'error')
+        return redirect(url_for('index'))
+    
+    if assembly.assembly_status != 'completed' or not assembly.assembled_file_path:
+        flash('Assembly not ready for download', 'error')
+        return redirect(url_for('document_assembly', doc_id=assembly.document_id))
+    
+    try:
+        from flask import send_file
+        return send_file(
+            assembly.assembled_file_path,
+            as_attachment=True,
+            download_name=f"{assembly.assembly_name}.pdf",
+            mimetype='application/pdf'
+        )
+    except Exception as e:
+        app.logger.error(f"Error downloading assembly: {e}")
+        flash('Failed to download assembly', 'error')
+        return redirect(url_for('document_assembly', doc_id=assembly.document_id))
+
 @app.route('/api/validation/pending-count')
 @login_required
 def get_pending_tasks_count():
@@ -326,6 +479,73 @@ def get_pending_tasks_count():
     except Exception as e:
         app.logger.error(f"Error getting pending tasks count: {e}")
         return jsonify({'count': 0, 'success': False, 'error': str(e)})
+
+def _create_assembly_file(assembly_id):
+    """Background task to create assembly file"""
+    try:
+        with app.app_context():
+            assembly = DocumentAssembly.query.get(assembly_id)
+            if not assembly:
+                return
+            
+            document = assembly.document
+            if not document:
+                return
+            
+            # Get page correlations for this document
+            page_correlations = PageCorrelation.query.filter_by(document_id=document.id).all()
+            correlations_data = []
+            
+            for corr in page_correlations:
+                req = corr.requirement
+                if req:
+                    correlations_data.append({
+                        'requirement_text': req.requirement_text,
+                        'requirement_type': req.requirement_type,
+                        'fulfilling_pages': corr.get_fulfilling_pages(),
+                        'fulfillment_score': corr.fulfillment_score
+                    })
+            
+            # Simulate correlation result format for assembly service
+            correlation_result = {
+                'success': True,
+                'correlations': correlations_data,
+                'minimal_page_set': assembly.get_pages_included()
+            }
+            
+            # Create output directory
+            assembly_dir = "assembled_documents"
+            os.makedirs(assembly_dir, exist_ok=True)
+            
+            output_filename = f"assembly_{assembly_id}_{document.original_filename}"
+            output_path = os.path.join(assembly_dir, output_filename)
+            
+            # Use document assembly service
+            assembly_service = DocumentAssemblyService()
+            result = assembly_service.assemble_custom_document(
+                document.file_path,
+                correlation_result,
+                output_path,
+                assembly.includes_summary_page
+            )
+            
+            if result.get('success'):
+                assembly.assembled_file_path = output_path
+                assembly.assembly_status = 'completed'
+                assembly.completed_at = datetime.now()
+            else:
+                assembly.assembly_status = 'failed'
+                app.logger.error(f"Assembly failed: {result.get('error')}")
+            
+            db.session.commit()
+            
+    except Exception as e:
+        with app.app_context():
+            assembly = DocumentAssembly.query.get(assembly_id)
+            if assembly:
+                assembly.assembly_status = 'failed'
+                db.session.commit()
+        app.logger.error(f"Background assembly task failed: {e}")
 
 def allowed_file(filename):
     """Check if file type is allowed"""

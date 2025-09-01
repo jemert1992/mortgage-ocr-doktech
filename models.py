@@ -160,6 +160,89 @@ class ValidationTask(db.Model):
     
     assignee = db.relationship('User', foreign_keys=[assigned_to])
 
+class PageCorrelation(db.Model):
+    """Maps requirements to pages that fulfill them"""
+    id = db.Column(db.Integer, primary_key=True)
+    document_id = db.Column(db.Integer, db.ForeignKey('document.id'), nullable=False)
+    requirement_extraction_id = db.Column(db.Integer, db.ForeignKey('requirement_extraction.id'), nullable=False)
+    
+    # Page fulfillment details
+    fulfilling_pages = db.Column(db.Text)  # JSON array of page numbers
+    fulfillment_score = db.Column(db.Float)  # Confidence score for fulfillment
+    correlation_method = db.Column(db.String(50))  # 'keyword_matching', 'ai_analysis', etc.
+    
+    # Analysis metadata
+    keywords_matched = db.Column(db.Text)  # JSON array of matched keywords
+    phrases_matched = db.Column(db.Text)  # JSON array of matched phrases
+    analysis_notes = db.Column(db.Text)
+    
+    created_at = db.Column(db.DateTime, default=datetime.utcnow)
+    
+    # Relationships
+    document = db.relationship('Document', backref='page_correlations')
+    requirement = db.relationship('RequirementExtraction', backref='page_correlations')
+    
+    def get_fulfilling_pages(self):
+        if self.fulfilling_pages:
+            return json.loads(self.fulfilling_pages)
+        return []
+    
+    def set_fulfilling_pages(self, pages_list):
+        self.fulfilling_pages = json.dumps(pages_list)
+    
+    def get_keywords_matched(self):
+        if self.keywords_matched:
+            return json.loads(self.keywords_matched)
+        return []
+    
+    def set_keywords_matched(self, keywords_list):
+        self.keywords_matched = json.dumps(keywords_list)
+
+class DocumentAssembly(db.Model):
+    """Custom document assemblies based on requirement fulfillment"""
+    id = db.Column(db.Integer, primary_key=True)
+    document_id = db.Column(db.Integer, db.ForeignKey('document.id'), nullable=False)
+    user_id = db.Column(db.Integer, db.ForeignKey('user.id'), nullable=False)
+    
+    # Assembly details
+    assembly_name = db.Column(db.String(200), nullable=False)
+    description = db.Column(db.Text)
+    pages_included = db.Column(db.Text)  # JSON array of page numbers
+    requirements_fulfilled = db.Column(db.Text)  # JSON array of requirement IDs
+    
+    # File details
+    assembled_file_path = db.Column(db.String(500))
+    original_page_count = db.Column(db.Integer)
+    assembled_page_count = db.Column(db.Integer)
+    reduction_percentage = db.Column(db.Float)
+    
+    # Metadata
+    includes_summary_page = db.Column(db.Boolean, default=True)
+    assembly_status = db.Column(db.String(20), default='pending')  # 'pending', 'processing', 'completed', 'failed'
+    
+    created_at = db.Column(db.DateTime, default=datetime.utcnow)
+    completed_at = db.Column(db.DateTime)
+    
+    # Relationships
+    document = db.relationship('Document', backref='assemblies')
+    user = db.relationship('User', backref='document_assemblies')
+    
+    def get_pages_included(self):
+        if self.pages_included:
+            return json.loads(self.pages_included)
+        return []
+    
+    def set_pages_included(self, pages_list):
+        self.pages_included = json.dumps(pages_list)
+    
+    def get_requirements_fulfilled(self):
+        if self.requirements_fulfilled:
+            return json.loads(self.requirements_fulfilled)
+        return []
+    
+    def set_requirements_fulfilled(self, requirements_list):
+        self.requirements_fulfilled = json.dumps(requirements_list)
+
 class AuditLog(db.Model):
     """Comprehensive audit trail"""
     id = db.Column(db.Integer, primary_key=True)

@@ -11,6 +11,7 @@ from google.cloud import vision
 from services.pdf_service import PDFService
 from services.progress_service import ProgressService
 from services.lender_requirements_extraction_service import LenderRequirementsExtractionService
+from services.page_correlation_service import PageCorrelationService
 
 class LightningFastOCRService:
     """Lightning fast OCR using Google Vision API - matches mobile Gemini speed"""
@@ -20,6 +21,7 @@ class LightningFastOCRService:
         self.pdf_service = PDFService()
         self.progress_service = ProgressService()
         self.requirements_extractor = LenderRequirementsExtractionService()
+        self.page_correlator = PageCorrelationService()
         
         # Use simple Google Vision REST API service
         from services.simple_google_vision_service import SimpleGoogleVisionService
@@ -107,20 +109,32 @@ class LightningFastOCRService:
             
             # Save requirements to database
             self.progress_service.update_progress(
-                document.id, 98, 'saving', '💾 Saving requirements to database...'
+                document.id, 97, 'saving', '💾 Saving requirements to database...'
             )
             
             requirements_saved = self._save_requirements_to_database(document, requirements_result)
+            
+            # Perform page correlation for document assembly
+            self.progress_service.update_progress(
+                document.id, 98, 'correlating', '🔗 Mapping requirements to pages...'
+            )
+            
+            correlation_result = self._perform_page_correlation(document, combined_text, requirements_result)
             
             processing_time = time.time() - start_time
             
             # Update with final results including requirements
             requirements_found = requirements_result.get('total_requirements', 0)
             sections_found = requirements_result.get('sections_found', 0)
+            pages_correlated = len(correlation_result.get('minimal_page_set', [])) if correlation_result.get('success') else 0
+            
+            final_message = f'⚡ Complete! {requirements_found} lender requirements found and saved'
+            if pages_correlated > 0:
+                final_message += f', {pages_correlated} pages needed for assembly'
             
             self.progress_service.update_progress(
                 document.id, 100, 'complete', 
-                f'⚡ Complete! {successful_pages} pages, {requirements_found} requirements found',
+                final_message,
                 extracted_text=combined_text[:50000]
             )
             
@@ -134,7 +148,8 @@ class LightningFastOCRService:
                 'processing_time': processing_time,
                 'words_extracted': len(combined_text.split()),
                 'engine': 'Google Vision API',
-                'requirements': requirements_result
+                'requirements': requirements_result,
+                'page_correlations': correlation_result
             }
             
         except Exception as e:
@@ -188,6 +203,82 @@ class LightningFastOCRService:
             
         except Exception as e:
             self.logger.error(f"Failed to save requirements to database: {str(e)}")
+            try:
+                from app import app, db
+                with app.app_context():
+                    db.session.rollback()
+            except:
+                pass
+            return 0
+    
+    def _perform_page_correlation(self, document, document_text: str, requirements_result: Dict[str, Any]) -> Dict[str, Any]:
+        """Perform page correlation to map requirements to fulfilling pages"""
+        try:
+            if not requirements_result.get('success') or not requirements_result.get('all_requirements'):
+                return {
+                    'success': False,
+                    'error': 'No requirements to correlate'
+                }
+            
+            # Use page correlation service
+            correlation_result = self.page_correlator.correlate_requirements_to_pages(
+                document_text, 
+                requirements_result['all_requirements']
+            )
+            
+            if correlation_result.get('success'):
+                # Save page correlations to database
+                self._save_page_correlations_to_database(document, correlation_result)
+                self.logger.info(f"🔗 Page correlation complete: {len(correlation_result.get('minimal_page_set', []))} pages needed")
+            
+            return correlation_result
+            
+        except Exception as e:
+            self.logger.error(f"Page correlation failed: {str(e)}")
+            return {
+                'success': False,
+                'error': str(e)
+            }
+    
+    def _save_page_correlations_to_database(self, document, correlation_result: Dict[str, Any]) -> int:
+        """Save page correlations to database"""
+        try:
+            from app import app, db
+            from models import PageCorrelation, RequirementExtraction
+            
+            saved_count = 0
+            
+            with app.app_context():
+                correlations = correlation_result.get('correlations', [])
+                
+                for corr in correlations:
+                    # Find the requirement extraction record
+                    req_text = corr.get('requirement_text', '')
+                    requirement = RequirementExtraction.query.filter_by(
+                        document_id=document.id,
+                        requirement_text=req_text
+                    ).first()
+                    
+                    if requirement:
+                        # Create page correlation record
+                        page_correlation = PageCorrelation()
+                        page_correlation.document_id = document.id
+                        page_correlation.requirement_extraction_id = requirement.id
+                        page_correlation.set_fulfilling_pages(corr.get('fulfilling_pages', []))
+                        page_correlation.fulfillment_score = corr.get('fulfillment_score', 0.0)
+                        page_correlation.correlation_method = 'keyword_matching'
+                        page_correlation.analysis_notes = f"Correlated via lightning OCR service"
+                        
+                        db.session.add(page_correlation)
+                        saved_count += 1
+                
+                db.session.commit()
+                self.logger.info(f"💾 Saved {saved_count} page correlations to database")
+                
+            return saved_count
+            
+        except Exception as e:
+            self.logger.error(f"Failed to save page correlations: {str(e)}")
             try:
                 from app import app, db
                 with app.app_context():
